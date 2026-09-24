@@ -44,6 +44,13 @@ export async function assembleHomeRecord(db: PrismaClient, jobId: string) {
   const evidenceFiles = await db.fileAsset.findMany({ where: { entityType: "JOB", entityId: jobId }, orderBy: { createdAt: "asc" }, select: { id: true, fileName: true, mimeType: true, createdAt: true, notes: true } });
   const steps = await db.workStepInstance.findMany({ where: { workPackage: { scopeItem: { jobId } } }, orderBy: { position: "asc" },
     select: { id: true, position: true, templateKey: true, definition: true, evidence: { orderBy: { createdAt: "asc" } }, reviews: { orderBy: { sequence: "desc" } }, workPackage: { select: { id: true, scopeItem: { select: { id: true, sourceLineRef: true } } } } } });
+  // A step's acceptance depends on the reviews before it, so the chain is settled per package over the
+  // whole ordered set. Settling one step at a time reads every step except the first as unaccepted, which
+  // is how this record first under-reported the work it was describing.
+  const stateOf = new Map<string, ReturnType<typeof orderedReviewState>[number]>();
+  const byPackage = new Map<string, typeof steps>();
+  for (const step of steps) byPackage.set(step.workPackage.id, [...(byPackage.get(step.workPackage.id) ?? []), step]);
+  for (const packageSteps of byPackage.values()) for (const value of orderedReviewState(packageSteps)) stateOf.set(value.step.id, value);
 
   const sections: HomeRecordSection[] = [];
 
@@ -82,7 +89,7 @@ export async function assembleHomeRecord(db: PrismaClient, jobId: string) {
     workLines.push(`${scope.sourceLineRef} - ${money(scope.amount)}, planned from ${scope.workItemVersion.name} (revision ${scope.workItemVersion.revision}).`);
     for (const step of packageSteps) {
       const definition = stepDefinition(step.definition);
-      const state = orderedReviewState([{ position: step.position, evidence: step.evidence, reviews: step.reviews }])[0];
+      const state = stateOf.get(step.id)!;
       if (state.done) evidencedSteps += 1; else openSteps += 1;
       if (definition.holdPoint) { if (state.done) releasedHoldPoints += 1; else openHoldPoints += 1; }
       workLines.push(`  ${step.position + 1}. ${definition.title} - ${state.state.replaceAll("_", " ")}${definition.holdPoint ? " (hold point)" : ""}${state.done ? "" : ", not released"}.`);
