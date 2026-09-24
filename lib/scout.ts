@@ -28,7 +28,10 @@ const label = (points: number, one: string, many: string) => `${points} ${points
 export async function scoutAnswer(db: PrismaClient, question: ScoutQuestion, subject: {jobId?: string; propertyId?: string} = {}): Promise<ScoutAnswer> {
   if (question === "blocked-work") {
     const jobs = await db.job.findMany({ where: { organizationId: DEFAULT_ORG_ID, jobStatus: { notIn: ["COMPLETE", "WARRANTY_FOLLOW_UP"] } },
-      select: { id: true, jobName: true, phases: { select: { workPackages: { select: { id: true, scopeItem: { select: { sourceLineRef: true } }, steps: { orderBy: { position: "asc" }, select: { id: true, position: true, templateKey: true, definition: true, evidence: { select: { id: true, inputDigest: true } }, reviews: { select: { id: true, outcome: true, reason: true, evidenceDigest: true, prerequisiteDigest: true } } } } } } } } } });
+      // The reviews are ordered newest first because a step's latest review is what decides its state: an
+      // unordered read handed the *oldest* review back and reported a step as stopped after it had been
+      // reopened and accepted. Order is part of the meaning here, so it is stated rather than left to chance.
+      select: { id: true, jobName: true, phases: { select: { workPackages: { select: { id: true, scopeItem: { select: { sourceLineRef: true } }, steps: { orderBy: { position: "asc" }, select: { id: true, position: true, templateKey: true, definition: true, evidence: { orderBy: { id: "asc" }, select: { id: true, inputDigest: true } }, reviews: { orderBy: { sequence: "desc" }, select: { id: true, outcome: true, reason: true, evidenceDigest: true, prerequisiteDigest: true } } } } } } } } } });
     const points: string[] = [], sources: ScoutAnswer["sources"] = [];
     for (const job of jobs) for (const phase of job.phases) for (const work of phase.workPackages) {
       const states = orderedReviewState(work.steps);
@@ -46,7 +49,7 @@ export async function scoutAnswer(db: PrismaClient, question: ScoutQuestion, sub
 
   if (question === "work-about-to-be-covered") {
     const work = await db.workPackage.findMany({ where: { scopeItem: { organizationId: DEFAULT_ORG_ID, jobId: subject.jobId ? subject.jobId : undefined, job: { jobStatus: { notIn: ["COMPLETE", "WARRANTY_FOLLOW_UP"] } } } },
-      select: { id: true, scopeItem: { select: { sourceLineRef: true, job: { select: { id: true, jobName: true } } } }, steps: { orderBy: { position: "asc" }, select: { id: true, position: true, templateKey: true, definition: true, evidence: { select: { id: true, requirementKey: true, inputDigest: true } }, reviews: { select: { id: true, outcome: true, evidenceDigest: true, prerequisiteDigest: true } } } } } });
+      select: { id: true, scopeItem: { select: { sourceLineRef: true, job: { select: { id: true, jobName: true } } } }, steps: { orderBy: { position: "asc" }, select: { id: true, position: true, templateKey: true, definition: true, evidence: { orderBy: { id: "asc" }, select: { id: true, requirementKey: true, inputDigest: true } }, reviews: { orderBy: { sequence: "desc" }, select: { id: true, outcome: true, evidenceDigest: true, prerequisiteDigest: true } } } } } });
     const points: string[] = [], sources: ScoutAnswer["sources"] = [];
     for (const item of work) {
       const states = orderedReviewState(item.steps);

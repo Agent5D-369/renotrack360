@@ -35,7 +35,7 @@ async function fixture() {
   const scope = await db.scopeItem.create({data: {organizationId: org, jobId: job.id, requestId: randomUUID(), inputDigest: 'd'.repeat(64), sourceLineRef: 'scout line', sourceFileId: file.id, sourceSha256: file.sha256!, workItemVersionId: version.id, priceSnapshotId: price.id, amount: '10000', reviewedById: owner, content: {title: 'Synthetic scout scope'}}});
   const work = await db.workPackage.create({data: {scopeItemId: scope.id, phaseId: phase.id, createdById: owner, steps: {create: [
     {position: 0, templateKey: 'released', definition: step('released', 'Released step', true, [{key: 'release-record', label: 'Release record', kind: 'REVIEW'}])},
-    {position: 1, templateKey: 'covering', definition: step('covering', 'Covering hold point', true, [{key: 'detail-photos', label: 'Detail photographs', kind: 'PHOTO'}])},
+    {position: 1, templateKey: 'covering', definition: step('covering', 'Covering hold point', true, [{key: 'covering-detail', label: 'Covering detail record', kind: 'RECORD'}])},
   ]}}});
   const [released] = await db.workStepInstance.findMany({where: {workPackageId: work.id}, orderBy: {position: 'asc'}});
   await submitStepEvidence(db, owner, work.id, released.id, {requestId: randomUUID(), requirementKey: 'release-record', notes: 'Synthetic release record for the scout fixture.', sourceFileId: ''}, root);
@@ -49,7 +49,7 @@ test('Scout answers from the records and names them, and says plainly when there
   const covering = await scoutAnswer(db, 'work-about-to-be-covered', {jobId: f.job.id});
   assert.equal(covering.state, 'ANSWERED');
   assert.match(covering.answer, /hold point is next in line/);
-  assert.match(covering.points.join('\n'), /Covering hold point" is due next and still needs Detail photographs/);
+  assert.match(covering.points.join('\n'), /Covering hold point" is due next and still needs Covering detail record/);
   assert.deepEqual(covering.sources, [{type: 'WORK_PACKAGE', id: f.work.id, label: 'Synthetic scout job · scout line'}]);
 
   const blocked = await scoutAnswer(db, 'blocked-work');
@@ -63,6 +63,17 @@ test('Scout answers from the records and names them, and says plainly when there
   const stopped = await scoutAnswer(db, 'blocked-work');
   assert.equal(stopped.state, 'ANSWERED');
   assert.match(stopped.points.join('\n'), /step 2 "Covering hold point" is stopped, reported by Synthetic problem/);
+
+  // Reopened and accepted: the step is no longer stopped, and Scout must stop saying it is. Reading the
+  // *oldest* review instead of the newest is what made this answer wrong before it was fixed.
+  for (const requirement of progress.definition.evidence) {
+    await submitStepEvidence(db, owner, f.work.id, coveringStep.id, {requestId: randomUUID(), requirementKey: requirement.key,
+      notes: 'Synthetic evidence recorded after the problem was resolved on site.', sourceFileId: ''}, root);
+  }
+  const ready = packageProgress(await getOwnedPackage(db, f.work.id)).find(value => value.step.id === coveringStep.id)!;
+  await reviewWorkStep(db, owner, f.work.id, coveringStep.id, {requestId: randomUUID(), reviewedDigest: ready.reviewDigest, outcome: 'ACCEPTED', reason: 'The problem was resolved and the work reviewed and accepted.'}, root);
+  const resolved = await scoutAnswer(db, 'blocked-work');
+  assert.equal(resolved.state, 'NOTHING_RECORDED', 'a step that was reopened and accepted is no longer reported as stopped');
 });
 
 test('memory reaches Scout with its provenance, and a proposal is not presented as knowledge', async () => {
