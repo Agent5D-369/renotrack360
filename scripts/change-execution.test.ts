@@ -1,12 +1,14 @@
 import test, {before, after} from 'node:test';
 import assert from 'node:assert/strict';
-import {randomUUID, createHash} from 'node:crypto';
+import {randomBytes, randomUUID, createHash} from 'node:crypto';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
 import {PrismaClient} from '@prisma/client';
 import {changeScopeReview, mapApprovedChangeScope, changeLineRef} from '../lib/change-execution';
-import {changeDraftFromRequest, changeOrderDigest, decideChangeApproval, issueChangeApproval, readChangeApproval, saveChangeDraft} from '../lib/change-order-ledger';
+import {changeApprovalReview, changeDraftFromRequest, changeOrderDigest, decideChangeApproval, issueChangeApproval, parseRevisedDraws, readChangeApproval, saveChangeDraft} from '../lib/change-order-ledger';
 import {adoptJobFinancialBaseline, jobFinanceReviewData} from '../lib/job-finance';
+import {estimateProposalContentDigest, estimateProposalContentSchema} from '../lib/estimate-acceptance';
+import {milestoneBillingReviewData} from '../lib/milestone-billing';
 import {createPrivateAsset} from '../lib/private-media';
 import {savePriceSnapshot} from '../lib/price-snapshot';
 import {getOwnedPackage, scopeReviewState} from '../lib/work-package';
@@ -18,6 +20,7 @@ const url = new URL(process.env.DATABASE_URL!);
 assert.ok(url.hostname === '127.0.0.1' && url.pathname === '/flipside_migration_change-execution');
 const root = path.resolve('.preservation', 'change-execution-test-' + randomUUID());
 const actor = {id: 'change-owner', organizationId: 'flipside-org'};
+const org = actor.organizationId;
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 let showerVersionId: string, repairVersionId: string;
 
@@ -48,8 +51,10 @@ async function fixture() {
 }
 
 async function approve(order: {id: string}) {
-  const withJob = await db.changeOrder.findUniqueOrThrow({where: {id: order.id}, include: {job: true}});
-  const approval = await issueChangeApproval(db, actor.id, order.id, changeOrderDigest(withJob));
+  // The digest the owner reviews is the one the review surface computes, which already includes the
+  // recalculated draws this change would produce.
+  const review = await changeApprovalReview(db, order.id);
+  const approval = await issueChangeApproval(db, actor.id, order.id, review.digest);
   const retained = await readChangeApproval(db, approval.token!);
   await decideChangeApproval(db, approval.token!, {decision: 'approved', signerName: 'Dana Hollis', reviewedDigest: retained.snapshot.contentDigest, reviewed: true}, hash('fixture'));
   return db.changeOrder.findUniqueOrThrow({where: {id: order.id}, include: {appliedChange: true}});
@@ -169,6 +174,58 @@ test('a stale review digest and a credit change are both refused, and an audit f
   const work = await mapApprovedChangeScope(db, actor.id, order.id, once, root);
   assert.equal((await mapApprovedChangeScope(db, actor.id, order.id, once, root)).id, work.id, 'the same request returns the retained package');
   assert.equal(await db.auditEvent.count({where: {action: 'APPROVED_CHANGE_SCOPE_MAPPED', metadata: {path: ['changeOrderId'], equals: order.id}}}), 1, 'a recorded mapping appears exactly once, retry or not');
+});
+
+/** A converted, client-accepted proposal, so the job carries a retained payment schedule to revise. */
+async function acceptedSchedule(jobId: string, total: string) {
+  const client = await db.profile.create({data: {organizationId: org, profileName: 'Synthetic accepted client', profileKind: 'PERSON', profileType: 'HOMEOWNER'}});
+  await db.job.update({where: {id: jobId}, data: {clientProfileId: client.id}});
+  const quote = await db.quote.create({data: {organizationId: org, quoteName: `Accepted quote ${randomUUID().slice(0, 6)}`}});
+  const estimate = await db.estimate.create({data: {quoteId: quote.id, estimateNumber: `EST-${randomUUID().slice(0, 8)}`, subtotal: total, total, status: 'ACCEPTED'}});
+  const schedule = [
+    {key: 'execution-mobilization', label: 'Mobilization', percent: '20', triggerEvent: 'Accepted contract and mobilization reviewed', clientDescription: 'Deposit.'},
+    {key: 'rough-in-inspections', label: 'Rough-in inspections', percent: '30', triggerEvent: 'Rough-in inspections recorded as passed', clientDescription: 'Progress billing.'},
+    {key: 'substantial-completion', label: 'Substantial completion', percent: '40', triggerEvent: 'Substantial completion reviewed', clientDescription: 'Progress billing.'},
+    {key: 'final-closeout', label: 'Final closeout', percent: '10', triggerEvent: 'Final walkthrough and punch recorded', clientDescription: 'Final billing.'},
+  ];
+  const price = await db.priceSnapshot.create({data: {organizationId: org, requestId: randomUUID(), inputDigest: 'p'.repeat(64), createdById: actor.id, name: 'Accepted price', policyVersion: 'synthetic', basis: 'Synthetic accepted price for the billing fixture.', inputs: {}, directCost: '6000', riskAmount: '0', riskAdjustedDirectCost: '6000', targetMarginPercent: '40', sellingPrice: total, grossProfit: '4000'}});
+  const file = await db.fileAsset.create({data: {organizationId: org, entityType: 'QUOTE', entityId: quote.id, fileName: 'accepted.pdf', mimeType: 'application/pdf', size: 10, url: '/api/files/synthetic', storageProvider: 'private-volume', storageKey: randomUUID(), sha256: 'q'.repeat(64), uploadedByUserId: actor.id}});
+  const content = estimateProposalContentSchema.parse({scope: 'Synthetic accepted scope for the billing fixture.', exclusions: 'Synthetic exclusions for the billing fixture.', allowances: 'Synthetic allowances for the billing fixture.', schedule: 'Synthetic schedule assumptions for the fixture.', paymentSchedule: 'Synthetic payment terms for the billing fixture.', warranty: 'Synthetic warranty terms for the billing fixture.', requiredDeposit: '2000', billingMilestones: schedule,
+    estimateNumber: estimate.estimateNumber, title: 'Synthetic accepted job', clientName: 'Synthetic accepted client', address: '1 Synthetic Lane', total, quoteId: quote.id, clientProfileId: client.id, propertyId: ''});
+  const contentDigest = estimateProposalContentDigest(content);
+  const requestId = randomUUID();
+  const approval = await db.clientApproval.create({data: {estimateId: estimate.id, approvalType: 'ESTIMATE', token: randomBytes(32).toString('hex'), status: 'APPROVED', signerName: 'Dana Hollis', sentAt: new Date(), approvedAt: new Date()}});
+  const snapshot = await db.estimateSnapshot.create({data: {organizationId: org, estimateId: estimate.id, requestId, inputDigest: 'r'.repeat(64), priceSnapshotId: price.id, sourceFileId: file.id, sourceSha256: file.sha256!, approvalId: approval.id, sourceDigest: 's'.repeat(64), contentDigest, content, expiresAt: new Date(Date.now() + 86400000), issuedById: actor.id}});
+  const acceptance = await db.estimateAcceptance.create({data: {estimateId: estimate.id, snapshotId: snapshot.id, signerName: 'Dana Hollis', contentDigest}});
+  await db.estimateConversion.create({data: {acceptanceId: acceptance.id, jobId, convertedById: actor.id}});
+}
+
+test('an approved change carries the recalculated draws, and billing follows them', async () => {
+  const f = await fixture();
+  await acceptedSchedule(f.job.id, '10000');
+  const review = await changeApprovalReview(db, f.order.id);
+  assert.ok(review.revised, 'the review computes the schedule this change would produce');
+  assert.equal(review.revised!.length, 4);
+  assert.deepEqual(review.revised!.map(draw => draw.percent), ['20', '30', '40', '10'], 'the client\'s percentages are unchanged');
+  const revisedTotal = review.revised!.reduce((sum, draw) => sum + Number(draw.amount), 0);
+  assert.equal(revisedTotal.toFixed(2), '11666.67', 'the draws total the contract the change creates');
+
+  const order = await approve(f.order);
+  const retained = order.revisedDraws as Array<{key: string; amount: string}>;
+  assert.equal(retained.length, 4, 'the revision is retained on the change');
+  assert.equal(retained.reduce((sum, draw) => sum + Number(draw.amount), 0).toFixed(2), '11666.67');
+  const withJob = await db.changeOrder.findUniqueOrThrow({where: {id: order.id}, include: {job: true}});
+  assert.notEqual(changeOrderDigest({...withJob, revisedDraws: null}), changeOrderDigest(withJob), 'the digest covers the revised schedule, so the client approved it');
+
+  // A revision that drifted from the accepted terms is ignored rather than followed silently.
+  assert.equal(parseRevisedDraws([{key: 'execution-mobilization', percent: '25', amount: '100.00'}], [{key: 'execution-mobilization', percent: '20'}]), null, 'a changed percentage is not followed');
+  assert.equal(parseRevisedDraws(retained, [{key: 'execution-mobilization', percent: '20'}, {key: 'rough-in-inspections', percent: '30'}, {key: 'substantial-completion', percent: '40'}, {key: 'final-closeout', percent: '10'}])!.length, 4);
+
+  // The payoff: the billing review bills the contract the change created, not the superseded total.
+  const billing = await milestoneBillingReviewData(db, actor.id, f.job.id);
+  assert.equal(billing.milestones.reduce((sum, milestone) => sum + Number(milestone.amount), 0).toFixed(2), '11666.67', 'the draws follow the revision');
+  assert.equal(billing.milestones[0].amount, '2333.33');
+  assert.deepEqual(billing.milestones.map(milestone => milestone.percent), ['20', '30', '40', '10'], 'the percentages the client accepted are untouched');
 });
 
 test('a plain contract line still adopts through the original path with the shower template', async () => {

@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/page-header";
 import { StatusPill } from "@/components/status-pill";
 import { LinkButton, Panel } from "@/components/ui";
 import { buildMailtoLink } from "@/lib/email";
-import { changeOrderDigest } from "@/lib/change-order-ledger";
+import { changeApprovalReview, changeOrderDigest } from "@/lib/change-order-ledger";
 import { DEFAULT_ORG_ID } from "@/lib/constants";
 import { buildSmsLink } from "@/lib/sms";
 import { dateShort, money } from "@/lib/format";
@@ -27,6 +27,9 @@ export default async function ChangeOrderDetailPage({ params }: { params: Promis
     }),
   ]);
 
+  // The reviewed digest includes the recalculated draws this change would produce, so what the owner
+  // reviews is exactly what the client is asked to approve.
+  const review = await changeApprovalReview(prisma, order.id);
   const activeApproval = latestApproval?.token && latestApproval.snapshot && ["SENT", "VIEWED"].includes(latestApproval.status) && latestApproval.snapshot.expiresAt > new Date() && latestApproval.snapshot.contentDigest === changeOrderDigest(order) ? latestApproval : null;
 
   return (
@@ -84,6 +87,20 @@ export default async function ChangeOrderDetailPage({ params }: { params: Promis
               </div>
             </Panel>
           )}
+
+          {review.revised && (
+            <Panel className="p-5">
+              <h3 className="mb-1 text-xs font-bold uppercase tracking-wide text-muted-foreground">Payment schedule this change produces</h3>
+              <p className="mb-3 text-sm text-muted-foreground">The same percentages and triggers the client already accepted, recalculated against the contract this change creates. The client approves this with the change; nothing is rewritten on its own.</p>
+              <ul className="grid gap-2">
+                {review.revised.map(draw => <li key={draw.key} className="flex items-baseline justify-between gap-3 text-sm">
+                  <span>{draw.label} · {draw.percent}%</span>
+                  <span className="font-bold">{money(draw.amount)}</span>
+                </li>)}
+              </ul>
+              <p className="mt-2 text-xs text-muted-foreground">Total {money(review.revised.reduce((sum, draw) => sum + Number(draw.amount), 0))} across the draws.</p>
+            </Panel>
+          )}
         </div>
 
         <div className="grid gap-4 self-start">
@@ -136,7 +153,7 @@ export default async function ChangeOrderDetailPage({ params }: { params: Promis
                 </div>
               ) : (
                 ["DRAFT", "SENT"].includes(order.status) && (
-                  <form action={createChangeOrderApproval.bind(null, order.id, changeOrderDigest(order))}>
+              <form action={createChangeOrderApproval.bind(null, order.id, review.digest)}>
                     <button type="submit" className="w-full rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-sm font-semibold text-primary hover:bg-primary/10">
                       Issue reviewed scope and price
                     </button>

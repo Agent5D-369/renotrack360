@@ -8,6 +8,7 @@ import {
   parseEstimateProposalContent,
 } from "./estimate-acceptance";
 import { billingScheduleInputSchema, calculateBillingMilestones, defaultBillingMilestones, type BillingMilestone } from "./billing-schedule";
+import { parseRevisedDraws } from "./change-order-ledger";
 
 export { billingScheduleInputSchema, calculateBillingMilestones, defaultBillingMilestones };
 export type { BillingMilestone };
@@ -52,13 +53,18 @@ async function currentBillingReview(tx: Prisma.TransactionClient, organizationId
   try { calculated = calculateBillingMilestones(content.total, schedule); }
   catch { throw new FinancialRecordError("The retained billing schedule contains a nonpositive invoice amount."); }
   if (!new Prisma.Decimal(calculated[0].amount).eq(content.requiredDeposit)) throw new FinancialRecordError("The retained deposit does not match the first billing milestone.");
+  // An approved change that moved the contract carries its recalculated draws, and billing follows them
+  // rather than the superseded total. No revision leaves the accepted schedule exactly as it was.
+  const latestApplied = await tx.appliedChangeOrder.findFirst({ where: { jobId: conversion.job.id }, orderBy: { createdAt: "desc" }, include: { changeOrder: { select: { revisedDraws: true } } } });
+  const revised = parseRevisedDraws(latestApplied?.changeOrder.revisedDraws, calculated);
+  const basis = revised ? calculated.map((milestone, index) => ({ ...milestone, amount: revised[index].amount })) : calculated;
   const links = await tx.milestoneInvoiceDraft.findMany({
     where: { estimateSnapshotId: snapshot.id },
     include: { invoice: true },
     orderBy: { createdAt: "asc" },
   });
   const byKey = new Map(links.map(link => [link.milestoneKey, link]));
-  const milestones = calculated.map((milestone) => {
+  const milestones = basis.map((milestone) => {
     const link = byKey.get(milestone.key);
     return {
       ...milestone,

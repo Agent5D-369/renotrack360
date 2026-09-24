@@ -4,17 +4,75 @@ import { z } from "zod";
 import { financeActor, FinancialRecordError, lockOrganizationFinance } from "./finance-lock";
 import { verifyReviewedJob } from "./job-finance";
 import { DEFAULT_ORG_ID } from "./constants";
+import { billingScheduleInputSchema, calculateBillingMilestones } from "./billing-schedule";
 
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+type LedgerDb = Prisma.TransactionClient | PrismaClient;
 const text = z.string().trim().max(5000).default("");
 const cost = z.string().regex(/^-?(0|[1-9]\d{0,8})(\.\d{1,2})?$/, "Use a dollar amount with at most two decimal places.");
 const draftSchema = z.object({ jobId: z.string().min(1), clientProfileId: text, priceSnapshotId: text, changeOrderTitle: z.string().trim().min(3).max(180), reason: z.string().trim().min(10).max(5000),
   clientRequested: z.boolean(), fieldCondition: text, addedCost: cost, addedTime: z.coerce.number().int().min(0).max(3650), status: z.enum(["DRAFT", "VOID"]), signatureApprovalNotes: text });
 export const changeContentSchema = z.object({ changeOrderTitle: z.string(), reason: z.string(), addedCost: cost, addedTime: z.number().int().min(0), jobName: z.string(),
-  scheduleNote: z.string(), formatVersion: z.literal("flipside-change-v1") });
+  scheduleNote: z.string(), formatVersion: z.literal("flipside-change-v1"),
+  // Present only when this change moved the contract and the job carries a client-accepted payment
+  // schedule. Optional, so changes retained before this existed keep their digests unchanged.
+  revisedDraws: z.array(z.object({ key: z.string(), label: z.string(), percent: z.string(), triggerEvent: z.string(), amount: z.string() })).optional() });
 export function changeOrderContent(order: { changeOrderTitle: string; reason: string | null; addedCost: Prisma.Decimal; addedTime: number; job: { jobName: string } }) {
+  const order_ = order as typeof order & { revisedDraws?: unknown };
   return changeContentSchema.parse({ changeOrderTitle: order.changeOrderTitle, reason: order.reason ?? "", addedCost: order.addedCost.toFixed(2), addedTime: order.addedTime, jobName: order.job.jobName,
-    scheduleNote: "The approved time impact is retained with this change. Flipside will confirm the resulting work schedule before execution.", formatVersion: "flipside-change-v1" });
+    scheduleNote: "The approved time impact is retained with this change. Flipside will confirm the resulting work schedule before execution.", formatVersion: "flipside-change-v1",
+    ...(Array.isArray(order_.revisedDraws) && order_.revisedDraws.length ? { revisedDraws: order_.revisedDraws } : {}) });
+}
+
+/**
+ * The payment schedule this change produces, at the percentages and triggers the client already
+ * accepted, recalculated against the contract the change creates. Client-facing, so it is retained on
+ * the change and approved with it: the draws are never rewritten behind a client's back.
+ *
+ * Returns null when the job has no converted, client-accepted proposal - a job that never went through
+ * the acceptance path has no retained schedule to revise, and none is invented.
+ */
+export async function revisedDrawSchedule(tx: LedgerDb, jobId: string, contractTotal: Prisma.Decimal) {
+  const conversion = await tx.estimateConversion.findUnique({ where: { jobId }, include: { acceptance: { include: { snapshot: true } } } });
+  const raw = (conversion?.acceptance.snapshot.content as { billingMilestones?: unknown} | null | undefined)?.billingMilestones;
+  if (!raw) return null;
+  const parsed = billingScheduleInputSchema.safeParse(raw);
+  if (!parsed.success) return null;
+  try {
+    return calculateBillingMilestones(contractTotal.toFixed(2), parsed.data)
+      .map(draw => ({ key: draw.key, label: draw.label, percent: draw.percent, triggerEvent: draw.triggerEvent, amount: draw.amount }));
+  } catch { return null; }   // a schedule that no longer produces positive draws is not a revision, it is a problem to review
+}
+
+/**
+ * What the owner is actually reviewing, including the draws this change would produce.
+ *
+ * The review surface and the issuing path must compute the same digest, or a person approves one thing
+ * and the client is sent another; so both derive the revision the same way, and issuing refuses if the
+ * reviewed digest no longer matches.
+ */
+export async function changeApprovalReview(db: PrismaClient, orderId: string) {
+  const order = await db.changeOrder.findFirst({ where: { id: orderId, job: { organizationId: DEFAULT_ORG_ID } }, include: { job: true } });
+  if (!order) throw new FinancialRecordError("Change order access denied.");
+  const baseline = await db.jobFinancialBaseline.findUnique({ where: { jobId: order.jobId }, select: { contractAmount: true } });
+  if (!baseline) return { order, revised: null, content: changeOrderContent(order), digest: hash(changeOrderContent(order)) };
+  const applied = (await db.appliedChangeOrder.aggregate({ where: { jobId: order.jobId }, _sum: { amount: true } }))._sum.amount ?? new Prisma.Decimal(0);
+  const revised = await revisedDrawSchedule(db, order.jobId, baseline.contractAmount.plus(applied).plus(order.addedCost));
+  const content = changeOrderContent(revised ? { ...order, revisedDraws: revised } : order);
+  return { order, revised, content, digest: hash(content) };
+}
+
+/**
+ * Read a retained revision back, positionally against the accepted schedule it revises. It is only used
+ * when it still matches that schedule key for key and percent for percent - a revision that drifted from
+ * the terms the client accepted is not followed, it is ignored so a person reviews the change again.
+ */
+export function parseRevisedDraws(raw: unknown, accepted: Array<{key: string; percent: string}>): Array<{amount: string}> | null {
+  if (!Array.isArray(raw) || raw.length !== accepted.length) return null;
+  const parsed = z.array(z.object({ key: z.string(), percent: z.string(), amount: z.string().regex(/^\d+(\.\d{1,2})?$/) })).safeParse(raw);
+  if (!parsed.success) return null;
+  const matches = parsed.data.every((draw, index) => draw.key === accepted[index].key && draw.percent === accepted[index].percent);
+  return matches ? parsed.data.map(draw => ({amount: draw.amount})) : null;
 }
 export const changeOrderDigest = (order: Parameters<typeof changeOrderContent>[0]) => hash(changeOrderContent(order));
 async function ownedOrder(tx: Prisma.TransactionClient, id: string, organizationId: string) {
@@ -82,14 +140,20 @@ export async function issueChangeApproval(db: PrismaClient, actorId: string, id:
     if (!["DRAFT", "SENT"].includes(order.status) || order.appliedChange) throw new FinancialRecordError("Only an unapproved change can receive a new approval request.");
     const totals = await verifyReviewedJob(tx, order.jobId);
     if (!totals) throw new FinancialRecordError("Complete the owner's documented job financial review before issuing a contractual change.");
-    const content = changeOrderContent(order), contentDigest = hash(content);
-    if (reviewedDigest !== contentDigest) throw new FinancialRecordError("The scope or price changed. Reload and review before issuing the link.");
-    if (content.reason.length < 10) throw new FinancialRecordError("Document the client-facing scope and reason before issuing an approval.");
     if (order.addedCost.gt(0)) {
       const price = order.priceSnapshotId ? await tx.priceSnapshot.findFirst({ where: { id: order.priceSnapshotId, organizationId } }) : null;
       if (!price || !price.sellingPrice.eq(order.addedCost)) throw new FinancialRecordError("A positive price change must match its retained gross-margin pricing scenario. Use approximately 42% target margin for change orders.");
     } else await financeActor(tx, actorId, true);
-    if (totals.contract.plus(content.addedCost).lt(0)) throw new FinancialRecordError("A credit cannot reduce the contract below zero.");
+    if (totals.contract.plus(order.addedCost).lt(0)) throw new FinancialRecordError("A credit cannot reduce the contract below zero.");
+    // Retain the recalculated draws on the change *before* the digest is taken, so the owner reviews and the
+    // client approves the money and the payment timing in one act, and the retained snapshot is the same
+    // content the decision path will recompute from the order.
+    const revised = await revisedDrawSchedule(tx, order.jobId, totals.contract.plus(order.addedCost));
+    if (revised) await tx.changeOrder.update({ where: { id }, data: { revisedDraws: revised } });
+    const publishable = revised ? { ...order, revisedDraws: revised } : order;
+    const content = changeOrderContent(publishable), contentDigest = hash(content);
+    if (reviewedDigest !== contentDigest) throw new FinancialRecordError(revised ? "The recalculated payment schedule changed. Reload and review before issuing the link." : "The scope or price changed. Reload and review before issuing the link.");
+    if (content.reason.length < 10) throw new FinancialRecordError("Document the client-facing scope and reason before issuing an approval.");
     const existing = await tx.clientApproval.findFirst({ where: { changeOrderId: id, status: { in: ["SENT", "VIEWED"] }, snapshot: { contentDigest, expiresAt: { gt: new Date() } } }, include: { snapshot: true } });
     if (existing) return existing;
     await tx.clientApproval.updateMany({ where: { changeOrderId: id, status: { in: ["DRAFT", "SENT", "VIEWED", "CHANGES_REQUESTED"] } }, data: { status: "EXPIRED" } });

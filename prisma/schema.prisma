@@ -1729,6 +1729,10 @@ model ChangeOrder {
   photos                 String[]          @default([])
   signatureApprovalNotes String?           @db.Text
   pdfUrl                 String?
+  // The recalculated payment schedule this change produced, at the percentages and triggers the client
+  // already accepted. Client-facing, so it is retained with the change and approved with it rather than
+  // silently rewriting terms the client agreed to.
+  revisedDraws           Json?
   job                    Job               @relation(fields: [jobId], references: [id], onDelete: Cascade)
   clientProfile          Profile?          @relation(fields: [clientProfileId], references: [id])
   createdAt              DateTime          @default(now())
