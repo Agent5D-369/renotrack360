@@ -36,7 +36,9 @@ async function fixture() {
     {position: 1, templateKey: 'open-step', definition: step('open-step', 'Open step', true, [{key: 'pre-cover-review', label: 'Pre-cover review', kind: 'REVIEW'}])},
   ]}}});
   const [released, open] = await db.workStepInstance.findMany({where: {workPackageId: work.id}, orderBy: {position: 'asc'}});
-  const evidence = await db.executionEvidence.create({data: {stepId: released.id, requestId: randomUUID(), inputDigest: 'e'.repeat(64), requirementKey: 'site-photo', notes: 'Synthetic site photograph recorded before covering.', submittedById: 'record-owner', submittedByName: 'Travis Nunn', sourceFileId: file.id, sourceSha256: file.sha256}});
+  // Deliberately a written record without a retained file: this fixture tests the record's reading, not
+  // the private-media path, and a retained file that is not on disk would fail the review check.
+  const evidence = await db.executionEvidence.create({data: {stepId: released.id, requestId: randomUUID(), inputDigest: 'e'.repeat(64), requirementKey: 'site-photo', notes: 'Synthetic site photograph recorded before covering.', submittedById: 'record-owner', submittedByName: 'Travis Nunn'}});
   await db.workStepReview.create({data: {stepId: released.id, sequence: 1, requestId: randomUUID(), inputDigest: 'f'.repeat(64), evidenceDigest: 'g'.repeat(64), prerequisiteDigest: 'h'.repeat(64), outcome: 'BLOCKED', reason: 'Accepted in an earlier pass; reopened by the synthetic fixture for the record test.', reviewedById: 'record-owner', reviewedByName: 'Rick Broider'}});
   await db.jobPhoto.create({data: {jobId: job.id, url: '/api/files/photo', label: 'DURING', roomArea: 'Hall bathroom', caption: 'Synthetic project photograph', takenAt: new Date('2026-10-06T12:00:00Z')}});
   const invoice = await db.invoice.create({data: {jobId: job.id, clientProfileId: client.id, invoiceNumber: `INV-${randomUUID().slice(0, 8)}`, subtotal: '2500', total: '2500', amountPaid: '2500', balanceDue: '0', status: 'PAID'}});
@@ -84,4 +86,33 @@ test('the record keeps up with the job, and its digest changes when the record d
   assert.notEqual(first.digest, second.digest, 'adding evidence changes the record, and the digest notices');
   assert.equal(second.coverage.orderedSteps, first.coverage.orderedSteps);
   assert.match(second.sections.find(section => section.key === 'work')!.lines.join('\n'), /Synthetic pre-cover review recorded after the record was first assembled/);
+});
+
+test('accepted work is reported as accepted, chain included, not step by step', async () => {
+  // A step's acceptance depends on the reviews before it. Settling each step on its own reads every step
+  // except the first of a package as unaccepted, which is the bug this test exists to catch.
+  const f = await fixture();
+  const {getOwnedPackage, packageProgress, reviewWorkStep, submitStepEvidence} = await import('../lib/work-package');
+  for (let pass = 0; pass < 4; pass += 1) {
+    const work = await getOwnedPackage(db, f.work.id);
+    const next = packageProgress(work).find(value => value.priorReady && !value.done);
+    if (!next) break;
+    for (const requirement of next.definition.evidence) {
+      if (next.step.evidence.some(evidence => evidence.requirementKey === requirement.key)) continue;
+      await submitStepEvidence(db, 'record-owner', f.work.id, next.step.id, {requestId: randomUUID(), requirementKey: requirement.key, notes: 'Synthetic field record submitted through the application for the chain test.', sourceFileId: ''}, '.preservation');
+    }
+    const current = packageProgress(await getOwnedPackage(db, f.work.id)).find(value => value.step.templateKey === next.step.templateKey)!;
+    await reviewWorkStep(db, 'record-owner', f.work.id, next.step.id, {requestId: randomUUID(), reviewedDigest: current.reviewDigest, outcome: 'ACCEPTED', reason: 'Synthetic acceptance of the chain test step, reviewed in order.'}, '.preservation');
+  }
+  const settled = packageProgress(await getOwnedPackage(db, f.work.id));
+  assert.ok(settled.every(value => value.done), 'the fixture must settle the whole chain before asserting on the record');
+  const record = await assembleHomeRecord(db, f.job.id);
+  assert.equal(record.coverage.orderedSteps, 2);
+  assert.equal(record.coverage.acceptedSteps, 2, 'both accepted steps are reported, not only the first');
+  assert.equal(record.coverage.openSteps, 0);
+  assert.equal(record.coverage.releasedHoldPoints, 2);
+  assert.equal(record.coverage.openHoldPoints, 0);
+  const work = record.sections.find(section => section.key === 'work')!;
+  assert.equal(work.state, 'RECORDED', 'fully accepted work is recorded, not partial');
+  assert.doesNotMatch(work.lines.join('\n'), /not released/, 'nothing is described as unreleased once the chain is accepted');
 });

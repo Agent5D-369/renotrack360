@@ -2357,6 +2357,32 @@ export async function addWorkStepEvidence(packageId: string, stepId: string, for
   catch (error) { if (error instanceof FinancialRecordError || error instanceof MediaError) redirect(`/work-packages/${packageId}?error=` + encodeURIComponent(error.message)); throw error; }
   revalidatePath(`/work-packages/${packageId}`); redirect(`/work-packages/${packageId}?flash=Evidence+retained`);
 }
+
+/**
+ * The field path's one-action evidence: photograph or record what was done, and attach the retained
+ * original in the same submission rather than uploading it first and linking it afterwards. The
+ * evidence rules themselves are unchanged - this only removes a step a person would have to take twice.
+ */
+export async function addFieldEvidence(packageId: string, stepId: string, formData: FormData) {
+  await requireStaff();
+  const actor = await requireStaff();
+  const { submitStepEvidence, getOwnedPackage } = await import("@/lib/work-package");
+  const { createPrivateAsset, storageRoot, MediaError } = await import("@/lib/private-media");
+  const { FinancialRecordError } = await import("@/lib/finance-lock");
+  try {
+    const work = await getOwnedPackage(prisma, packageId);
+    const file = formData.get("file");
+    let sourceFileId = "";
+    if (file instanceof File && file.size > 0) {
+      const asset = await createPrivateAsset(prisma, actor, {entityType: "JOB", entityId: work.scopeItem.jobId, file,
+        notes: "Field evidence recorded from the phone; the step record references this original."}, await storageRoot());
+      sourceFileId = asset.id;
+    }
+    await submitStepEvidence(prisma, actor.id, packageId, stepId, {...Object.fromEntries(formData), sourceFileId}, await storageRoot());
+  } catch (error) { if (error instanceof FinancialRecordError || error instanceof MediaError) redirect(`/field?error=` + encodeURIComponent(error.message)); throw error; }
+  revalidatePath("/field"); revalidatePath(`/work-packages/${packageId}`);
+  redirect("/field?flash=Proof+recorded");
+}
 export async function recordWorkStepReview(packageId: string, stepId: string, formData: FormData) {
   await requireStaff();
   const actor = await requireStaff();

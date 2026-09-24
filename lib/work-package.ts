@@ -73,7 +73,18 @@ export const packageInclude = { scopeItem: { include: { job: true, workItemVersi
 export type PackageRecord = Prisma.WorkPackageGetPayload<{ include: typeof packageInclude }>;
 export const stepDefinition = (value: unknown) => workItemSchema.innerType().shape.steps.element.parse(value);
 type StepStateInput = { position: number; evidence: Array<{ id: string; inputDigest: string }>; reviews: Array<{ id: string; outcome: string; evidenceDigest: string; prerequisiteDigest: string }> };
-export const evidenceDigest = (step: Pick<StepStateInput, "evidence">) => hash(step.evidence.map(evidence => ({ id: evidence.id, inputDigest: evidence.inputDigest })));
+/**
+ * The digest of the evidence a step holds.
+ *
+ * It is sorted by identifier before hashing, and that is not cosmetic. The same step read through two
+ * different selects can return its evidence rows in different orders, and a digest taken over the raw
+ * array then differs for identical records - so a review recorded against one read silently stops
+ * matching the next, and accepted work reads as REVIEW_REQUIRED. Sorting here makes the digest a
+ * property of the record rather than of the query that fetched it.
+ */
+export const evidenceDigest = (step: Pick<StepStateInput, "evidence">) => hash(step.evidence
+  .map(evidence => ({ id: evidence.id, inputDigest: evidence.inputDigest }))
+  .sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0)));
 export const packageStatusSelect = { steps: { orderBy: { position: "asc" as const }, select: { position: true, evidence: { orderBy: { id: "asc" as const }, select: { id: true, inputDigest: true } }, reviews: { orderBy: { sequence: "desc" as const }, select: { id: true, outcome: true, evidenceDigest: true, prerequisiteDigest: true } } } } } satisfies Prisma.WorkPackageSelect;
 export function orderedReviewState<T extends StepStateInput>(steps: T[]) {
   const accepted: string[] = [];

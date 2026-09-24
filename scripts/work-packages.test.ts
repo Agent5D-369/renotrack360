@@ -5,7 +5,7 @@ import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
 import {PrismaClient} from '@prisma/client';
-import {adoptScopePackage,scopeReviewState,getOwnedPackage,packageProgress,submitStepEvidence,reviewWorkStep,setReviewedPhaseStatus,phaseWithPackageEvidence} from '../lib/work-package';
+import {adoptScopePackage,scopeReviewState,getOwnedPackage,packageProgress,submitStepEvidence,reviewWorkStep,setReviewedPhaseStatus,phaseWithPackageEvidence,orderedReviewState,evidenceDigest} from '../lib/work-package';
 import {adoptJobFinancialBaseline,jobFinanceReviewData} from '../lib/job-finance';
 import {createPrivateAsset,storagePath} from '../lib/private-media';
 import {adoptShowerPilot} from '../lib/work-item-version';
@@ -68,6 +68,20 @@ test('required evidence and ordered human reviews gate completion; reopening inv
  assert.equal(phaseWithPackageEvidence('COMPLETE',[await getOwnedPackage(db,pkg.id)]),'BLOCKED');
  await assert.rejects(()=>reviewWorkStep(db,actor.id,pkg.id,prior.step.id,{requestId:randomUUID(),reviewedDigest:prior.reviewDigest,outcome:'ACCEPTED',reason:'Stale synthetic review must not overwrite the block.'},root),/changed/);
  await review(0);assert.equal((await state())[1].done,false);
+});
+test('an accepted step stays accepted however the evidence was fetched',async()=>{
+ // The digest must be a property of the record, not of the query: the same step read with its evidence in
+ // a different order has to produce the same digest, or reviews silently stop matching on the next read.
+ const f=await fixture(),pkg=await adoptScopePackage(db,actor.id,f.job.id,f.input,root);
+ const state=async()=>packageProgress(await getOwnedPackage(db,pkg.id));
+ const first=(await state())[0];
+ for(const req of first.definition.evidence)await submitStepEvidence(db,actor.id,pkg.id,first.step.id,{requestId:randomUUID(),requirementKey:req.key,notes:'Synthetic ordered-evidence record for the digest test.',sourceFileId:''},root);
+ await reviewWorkStep(db,actor.id,pkg.id,first.step.id,{requestId:randomUUID(),reviewedDigest:(await state())[0].reviewDigest,outcome:'ACCEPTED',reason:'Synthetic acceptance, then read back with the evidence in the other order.'},root);
+ const accepted=(await state())[0];assert.equal(accepted.done,true);
+ const descending=await db.workPackage.findFirstOrThrow({where:{id:pkg.id},select:{steps:{orderBy:{position:'asc'},select:{position:true,evidence:{orderBy:{createdAt:'desc'},select:{id:true,inputDigest:true}},reviews:{orderBy:{sequence:'desc'},select:{id:true,outcome:true,evidenceDigest:true,prerequisiteDigest:true}}}}}});
+ const reread=orderedReviewState(descending.steps)[0];
+ assert.equal(reread.done,true,'the accepted step is still accepted when the evidence is read in another order');
+ assert.equal(evidenceDigest(reread.step),evidenceDigest(accepted.step),'the same record digests the same either way');
 });
 test('audit failure rolls scope creation back atomically',async()=>{
  const f=await fixture();await db.$executeRawUnsafe(`ALTER TABLE "AuditEvent" ADD CONSTRAINT execution_test_block CHECK (action <> 'ACCEPTED_SCOPE_MAPPED') NOT VALID`);
