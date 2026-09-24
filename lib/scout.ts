@@ -4,6 +4,7 @@ import { DEFAULT_ORG_ID } from "./constants";
 import { memoryFor } from "./memory";
 import { varianceLearning } from "./variance-learning";
 import { jobReadiness } from "./readiness";
+import { selectionRisk } from "./selections";
 
 /**
  * Scout's retrieval half: answers read from the company's own records, with the records named.
@@ -16,7 +17,7 @@ import { jobReadiness } from "./readiness";
  * The drafting and reasoning half comes later, over this, once a provider key exists.
  */
 
-export const SCOUT_QUESTIONS = ["blocked-work", "work-about-to-be-covered", "ready-to-start", "property-memory", "cost-overruns", "decisions-waiting", "job-status"] as const;
+export const SCOUT_QUESTIONS = ["blocked-work", "work-about-to-be-covered", "ready-to-start", "selections-at-risk", "property-memory", "cost-overruns", "decisions-waiting", "job-status"] as const;
 export type ScoutQuestion = typeof SCOUT_QUESTIONS[number];
 
 export type ScoutAnswer = {
@@ -80,6 +81,18 @@ export async function scoutAnswer(db: PrismaClient, question: ScoutQuestion, sub
         : `${readiness.score.percentReady}% ready: ${readiness.score.ready} of ${readiness.score.total} items are proven, ${readiness.score.blocked} are blocked and ${readiness.score.unrecorded} cannot be judged from the record${readiness.job.startDate ? `, against a planned start of ${readiness.job.startDate}` : ""}.`,
       points: notReady.map(item => `${item.title}: ${item.detail}`),
       sources: notReady.flatMap(item => item.sources).slice(0, 12) };
+  }
+
+  if (question === "selections-at-risk") {
+    const risks = (await selectionRisk(db, {jobId: subject.jobId})).filter(risk => risk.state !== "DECIDED");
+    const overdue = risks.filter(risk => risk.state === "OVERDUE");
+    const undated = risks.filter(risk => risk.state === "NOT_DATED");
+    return { question, title: "Which selections are at risk?",
+      state: !risks.length ? "NOTHING_RECORDED" : "ANSWERED",
+      answer: !risks.length ? "Every recorded selection is decided."
+        : `${label(overdue.length, "selection is", "selections are")} past the date they had to be ordered by${undated.length ? `, and ${label(undated.length, "selection has", "selections have")} no need date at all` : ""}.`,
+      points: risks.map(risk => `${risk.jobName} · ${risk.category} ${risk.itemName}: ${risk.detail}`),
+      sources: risks.map(risk => ({type: "SELECTION", id: risk.itemId, label: `${risk.category} ${risk.itemName}`})) };
   }
 
   if (question === "property-memory" || question === "job-status") {
