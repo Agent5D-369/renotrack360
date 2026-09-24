@@ -17,8 +17,10 @@ export const changeContentSchema = z.object({ changeOrderTitle: z.string(), reas
   // Present only when this change moved the contract and the job carries a client-accepted payment
   // schedule. Optional, so changes retained before this existed keep their digests unchanged.
   revisedDraws: z.array(z.object({ key: z.string(), label: z.string(), percent: z.string(), triggerEvent: z.string(), amount: z.string() })).optional() });
-export function changeOrderContent(order: { changeOrderTitle: string; reason: string | null; addedCost: Prisma.Decimal; addedTime: number; job: { jobName: string } }) {
-  const order_ = order as typeof order & { revisedDraws?: unknown };
+export function changeOrderContent(order: { changeOrderTitle: string; reason: string | null; addedCost: Prisma.Decimal; addedTime: number; job: { jobName: string };
+  /** Absent on changes retained before the recalculation existed; its presence is part of the digest. */
+  revisedDraws?: unknown }) {
+  const order_ = order;
   return changeContentSchema.parse({ changeOrderTitle: order.changeOrderTitle, reason: order.reason ?? "", addedCost: order.addedCost.toFixed(2), addedTime: order.addedTime, jobName: order.job.jobName,
     scheduleNote: "The approved time impact is retained with this change. Flipside will confirm the resulting work schedule before execution.", formatVersion: "flipside-change-v1",
     ...(Array.isArray(order_.revisedDraws) && order_.revisedDraws.length ? { revisedDraws: order_.revisedDraws } : {}) });
