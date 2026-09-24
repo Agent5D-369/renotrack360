@@ -1,7 +1,7 @@
 import { Prisma, PrismaClient } from "@prisma/client";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { financeActor, FinancialRecordError } from "./finance-lock";
+import { financeActor, FinancialRecordError, workActor } from "./finance-lock";
 import { verifyReviewedJob } from "./job-finance";
 import { readPrivateAsset } from "./private-media";
 import { DEFAULT_ORG_ID } from "./constants";
@@ -113,7 +113,8 @@ export async function submitStepEvidence(db: PrismaClient, actorId: string, pack
   const file = input.sourceFileId ? (await readPrivateAsset(db, { id: actorId, organizationId: DEFAULT_ORG_ID }, input.sourceFileId, root)).asset : null;
   const digest = hash({ actorId, packageId, stepId, input, sourceSha256: file?.sha256 });
   return db.$transaction(async tx => {
-    const organizationId = await financeActor(tx, actorId);
+    // Recording what happened is the crew's work; a REVIEW requirement is a QC record and stays with the owner.
+    const organizationId = await workActor(tx, actorId);
     const work = await getOwnedPackage(tx, packageId), progress = packageProgress(work), current = progress.find(value => value.step.id === stepId);
     if (!current) throw new FinancialRecordError("Step access denied.");
     const retry = await tx.executionEvidence.findUnique({ where: { requestId: input.requestId } });
@@ -138,7 +139,7 @@ export async function reviewWorkStep(db: PrismaClient, actorId: string, packageI
   if (!parsed.success) throw new FinancialRecordError("Select a review outcome and record a specific reason of at least 20 characters.");
   const input = parsed.data, inputDigest = hash({ actorId, packageId, stepId, input });
   return db.$transaction(async tx => {
-    const organizationId = await financeActor(tx, actorId, input.outcome !== "BLOCKED");
+    const organizationId = await workActor(tx, actorId, {releaseWork: input.outcome !== "BLOCKED"});
     const work = await getOwnedPackage(tx, packageId), current = packageProgress(work).find(value => value.step.id === stepId);
     if (!current) throw new FinancialRecordError("Step access denied.");
     const retry = await tx.workStepReview.findUnique({ where: { requestId: input.requestId } });

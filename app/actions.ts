@@ -1,6 +1,6 @@
 "use server";
 
-import { requireStaff } from "@/lib/staff-access";
+import { requireField, requireStaff } from "@/lib/staff-access";
 
 
 import { revalidatePath } from "next/cache";
@@ -1326,7 +1326,7 @@ export async function logActualCost(formData: FormData) {
 }
 
 export async function createFieldReport(formData: FormData) {
-  const actor = await requireStaff();
+  const actor = await requireField();
   const { inspectContent, MediaError } = await import("@/lib/private-media");
   const { storeFile } = await import("@/lib/storage");
 
@@ -2125,7 +2125,7 @@ export async function createChangeOrderApproval(changeOrderId: string, reviewedD
 // ─── Phase 2: scope creep actions ────────────────────────────────────────────
 
 export async function captureOutOfScopeRequest(formData: FormData) {
-  const actor = await requireStaff();
+  const actor = await requireField();
   const jobId = String(formData.get("jobId") || "");
   const profileId = String(formData.get("profileId") || "") || null;
   const subject = String(formData.get("subject") || "").trim();
@@ -2348,8 +2348,7 @@ export async function adoptJobScopePackage(jobId: string, formData: FormData) {
   redirect(`/work-packages/${id}?flash=Scope+retained+and+ordered+work+generated`);
 }
 export async function addWorkStepEvidence(packageId: string, stepId: string, formData: FormData) {
-  await requireStaff();
-  const actor = await requireStaff();
+  const actor = await requireField();
   const { submitStepEvidence } = await import("@/lib/work-package");
   const { storageRoot, MediaError } = await import("@/lib/private-media");
   const { FinancialRecordError } = await import("@/lib/finance-lock");
@@ -2364,8 +2363,7 @@ export async function addWorkStepEvidence(packageId: string, stepId: string, for
  * evidence rules themselves are unchanged - this only removes a step a person would have to take twice.
  */
 export async function addFieldEvidence(packageId: string, stepId: string, formData: FormData) {
-  await requireStaff();
-  const actor = await requireStaff();
+  const actor = await requireField();
   const { submitStepEvidence, getOwnedPackage } = await import("@/lib/work-package");
   const { createPrivateAsset, storageRoot, MediaError } = await import("@/lib/private-media");
   const { FinancialRecordError } = await import("@/lib/finance-lock");
@@ -2384,8 +2382,7 @@ export async function addFieldEvidence(packageId: string, stepId: string, formDa
   redirect("/field?flash=Proof+recorded");
 }
 export async function recordWorkStepReview(packageId: string, stepId: string, formData: FormData) {
-  await requireStaff();
-  const actor = await requireStaff();
+  const actor = await requireField();
   const { reviewWorkStep } = await import("@/lib/work-package");
   const { storageRoot, MediaError } = await import("@/lib/private-media");
   const { FinancialRecordError } = await import("@/lib/finance-lock");

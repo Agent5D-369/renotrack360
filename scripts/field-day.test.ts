@@ -19,7 +19,7 @@ const step = (key: string, title: string, holdPoint: boolean, evidence: Array<{k
 
 before(async () => {
   await db.organization.create({data: {id: org, name: 'Field day fixture'}});
-  for (const [id, role, membership] of [['field-owner', 'OWNER', 'OWNER'], ['field-admin', 'ADMIN', 'ADMIN'], ['field-crew', 'FIELD_CREW', 'FIELD_CREW']] as const) {
+  for (const [id, role, membership] of [['field-owner', 'OWNER', 'OWNER'], ['field-admin', 'ADMIN', 'ADMIN'], ['field-crew', 'FIELD_CREW', 'FIELD_CREW'], ['field-client', 'CLIENT', 'CLIENT']] as const) {
     await db.user.create({data: {id, email: `${id}@example.invalid`, role, organizationId: org, memberships: {create: {organizationId: org, role: membership, status: 'ACTIVE'}}}});
   }
 });
@@ -88,13 +88,20 @@ test('a reported problem is surfaced as the problem it is, and a job with no map
   assert.ok(!day.jobs.some(job => job.jobId === empty.id), 'a job with no mapped work does not appear in the field path');
 });
 
-test('the admission gate still refuses the crew, which is the real blocker for field adoption', async () => {
+test('the crew may record the field work and nothing else', async () => {
   const f = await fixture();
   const evidence = {requestId: randomUUID(), requirementKey: 'install-record', notes: 'Synthetic product record recorded from the phone by the crew.', sourceFileId: ''};
-  await assert.rejects(() => submitStepEvidence(db, 'field-crew', f.work.id, f.workable.id, evidence, root), /denied/,
-    'a crew membership cannot record field evidence today: staff access admits the owner and admin only');
-  const recorded = await submitStepEvidence(db, 'field-admin', f.work.id, f.workable.id, {...evidence, requestId: randomUUID()}, root);
-  assert.ok(recorded.id, 'an admitted user can record the same evidence');
-  await assert.rejects(() => reviewWorkStep(db, 'field-admin', f.work.id, f.workable.id, {requestId: randomUUID(), reviewedDigest: 'a'.repeat(64), outcome: 'ACCEPTED', reason: 'Synthetic attempt to release work without owner review.'}, root), /owner|changed/,
-    'releasing accepted work stays with the owner');
+  const recorded = await submitStepEvidence(db, 'field-crew', f.work.id, f.workable.id, evidence, root);
+  assert.ok(recorded.id, 'a crew membership may record what happened on site');
+  await assert.rejects(() => submitStepEvidence(db, 'field-client', f.work.id, f.workable.id, {...evidence, requestId: randomUUID()}, root), /Field access denied/,
+    'a client membership is not field access');
+
+  // Reporting a problem is the crew's, releasing work is not: the QC decision stays with the owner.
+  const workable = packageProgress(await getOwnedPackage(db, f.work.id)).find(value => value.step.templateKey === 'workable')!;
+  await assert.rejects(() => reviewWorkStep(db, 'field-crew', f.work.id, f.workable.id, {requestId: randomUUID(), reviewedDigest: workable.reviewDigest, outcome: 'ACCEPTED', reason: 'Synthetic attempt by the crew to release work without QC.'}, root), /QC reviewer/);
+  await reviewWorkStep(db, 'field-crew', f.work.id, f.workable.id, {requestId: randomUUID(), reviewedDigest: workable.reviewDigest, outcome: 'BLOCKED', reason: 'Synthetic problem reported from the phone by the crew.'}, root);
+
+  // The financial and scope surfaces are unchanged: the crew cannot reach them at all.
+  await assert.rejects(() => import('../lib/job-finance').then(({adoptJobFinancialBaseline}) => adoptJobFinancialBaseline(db, 'field-crew', f.job.id, {requestId: randomUUID(), sourceFileId: 'x', reviewedDigest: 'a'.repeat(64), requiredDeposit: '1', reviewReason: 'Synthetic attempt by the crew to touch the financial record.', contractVerified: true, receiptsComplete: true}, root)), /denied|owner/i);
+  await assert.rejects(() => import('../lib/work-package').then(({adoptScopePackage, scopeReviewState}) => scopeReviewState(db, f.job.id).then(state => adoptScopePackage(db, 'field-crew', f.job.id, {requestId: randomUUID(), phaseId: 'x', sourceLineRef: `line crew ${randomUUID().slice(0, 6)}`, sourceFileId: 'x', workItemVersionId: 'x', priceSnapshotId: 'x', reviewedDigest: state.digest, agreedAmount: '1', approvedScopeVerified: true, title: 'Synthetic', area: 'Synthetic', quantity: '1', unit: 'each', inclusions: 'Synthetic inclusions for the boundary test.', exclusions: 'Synthetic exclusions.', measurementNotes: 'Synthetic measurements.', installerName: 'Crew', installerQualifications: 'Synthetic competence.', authorityRequirements: 'Synthetic requirement.'}, root))), /denied|owner/i);
 });

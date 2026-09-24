@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, open, readFile, realpath, stat, unlink } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
-import { hasStaffAccess } from "./staff-policy";
+import { hasFieldAccess, hasStaffAccess } from "./staff-policy";
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 export class MediaError extends Error {
@@ -51,6 +51,18 @@ async function checkActor(db: Db, actor: MediaActor) {
   }
 }
 
+/**
+ * Who may retain a new file. A field membership may attach a photograph or document to a job - that is
+ * the evidence the field path exists to capture - and to nothing else: not to a quote, an invoice or a
+ * published report. Reading files stays management-only, above.
+ */
+async function checkWriteActor(db: Db, actor: MediaActor, entityType: FileEntityType) {
+  const user = await db.user.findUnique({ where: { id: actor.id }, include: { memberships: { where: { organizationId: actor.organizationId } } } });
+  const member = user?.memberships[0] ?? null;
+  if (!hasFieldAccess(user, member) || user?.organizationId !== actor.organizationId) throw new MediaError("Field access denied.", 403);
+  if (!hasStaffAccess(user, member) && entityType !== "JOB") throw new MediaError("A field membership may only retain files against a job.", 403);
+}
+
 export async function storageRoot(env: Readonly<Record<string, string | undefined>> = process.env) {
   const production = env.NODE_ENV === "production" || Boolean(env.RAILWAY_PROJECT_ID);
   const configured = env.PRIVATE_MEDIA_ROOT;
@@ -89,7 +101,7 @@ export function storagePath(root: string, key: string) {
 export async function createPrivateAsset(db: PrismaClient, actor: MediaActor, input: {
   entityType: FileEntityType; entityId: string; file: File; notes?: string;
 }, root: string) {
-  await checkActor(db, actor);
+  await checkWriteActor(db, actor, input.entityType);
   await assertEntityOwnership(db, input.entityType, input.entityId, actor.organizationId);
   if (input.file.size > MAX_FILE_BYTES || !input.file.size) throw new MediaError("Choose a file between 1 byte and 10 MB.");
   const bytes = Buffer.from(await input.file.arrayBuffer());
@@ -111,7 +123,7 @@ export async function createPrivateAsset(db: PrismaClient, actor: MediaActor, in
   await handle.close();
   try {
     return await db.$transaction(async tx => {
-      await checkActor(tx, actor);
+      await checkWriteActor(tx, actor, input.entityType);
       await assertEntityOwnership(tx, input.entityType, input.entityId, actor.organizationId);
       const asset = await tx.fileAsset.create({ data: { id, organizationId: actor.organizationId,
         entityType: input.entityType, entityId: input.entityId, fileName, mimeType, size: bytes.length,

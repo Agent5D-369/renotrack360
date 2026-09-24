@@ -1,6 +1,6 @@
 import { getServerSession } from "next-auth";
 import { authOptions } from "./auth";
-import { findStaff } from "./staff-record";
+import { findFieldUser, findStaff } from "./staff-record";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 
@@ -23,6 +23,24 @@ export async function requireStaffPage() {
   const staff = await currentStaff();
   if (!staff) redirect("/login?error=AccessDenied");
   return staff;
+}
+
+export const currentFieldUser = cache(async () => {
+  const session = await getServerSession(authOptions);
+  return session?.user?.id ? findFieldUser({ id: session.user.id }) : null;
+});
+
+/** The field surface: management or the crew. Everything else in the workspace still demands management. */
+export async function requireField() {
+  const fieldUser = await currentFieldUser();
+  if (!fieldUser) throw new StaffAccessError();
+  return fieldUser;
+}
+
+export async function requireFieldPage() {
+  const fieldUser = await currentFieldUser();
+  if (!fieldUser) redirect("/login?error=AccessDenied");
+  return fieldUser;
 }
 
 export async function staffApiDenial(): Promise<Response | null> {

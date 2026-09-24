@@ -147,6 +147,10 @@ test("every staff entrypoint checks authorization before its body", () => {
   ]);
   const targets = ["app/actions.ts", ...files("app/(workspace)").filter(file => file.endsWith("page.tsx")),
     ...files("app/api").filter(file => file.endsWith("route.ts") && !publicRoutes.has(file.slice(8, -9)))];
+  // Server actions on the field record. These are the only entry points that may open with the field
+  // guard instead of the management guard, and they are named here so that widening the field surface
+  // means editing this list in a reviewed diff rather than changing a guard in place.
+  const fieldActions = new Set(["addFieldEvidence", "addWorkStepEvidence", "recordWorkStepReview", "createFieldReport", "captureOutOfScopeRequest"]);
   let checked = 0;
   for (const file of targets) {
     const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
@@ -159,7 +163,11 @@ test("every staff entrypoint checks authorization before its body", () => {
       const expected = file === "app/actions.ts" ? "await requireStaff();" : file.endsWith("page.tsx")
         ? "await requireStaffPage();" : "const denied = await staffApiDenial();";
       const actorCheck = file === "app/actions.ts" ? "const actor = await requireStaff();" : "const actor = await requireStaffPage();";
-      assert.ok(first === expected || (!file.endsWith("route.ts") && first === actorCheck), `Missing initial access check: ${file}/${node.name?.text}`);
+      const fieldCheck = "const actor = await requireField();";
+      const isFieldAction = file === "app/actions.ts" && fieldActions.has(node.name!.text);
+      if (isFieldAction) assert.equal(first, fieldCheck, `Field action without the field guard: ${node.name!.text}`);
+      else assert.ok(first !== fieldCheck, `Only the named field actions may open with the field guard: ${file}/${node.name?.text}`);
+      assert.ok(first === expected || (!file.endsWith("route.ts") && first === actorCheck) || isFieldAction, `Missing initial access check: ${file}/${node.name?.text}`);
       if (file.endsWith("route.ts")) assert.equal(node.body!.statements[1]?.getText(source), "if (denied) return denied;");
       checked++;
     }
