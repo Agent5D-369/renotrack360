@@ -2281,6 +2281,24 @@ export async function mapApprovedChangeScopeAction(changeOrderId: string, formDa
   redirect(`/work-packages/${work.id}?flash=Approved+change+scope+mapped+into+ordered+work`);
 }
 
+/** Record a cost-learning recommendation for human review. Retains the arithmetic; changes no price. */
+export async function recordVarianceReview(formData: FormData) {
+  await requireStaff();
+  const actor = await requireStaff();
+  const { recordVarianceObservation, VarianceLearningError } = await import("@/lib/variance-learning");
+  try {
+    await recordVarianceObservation(prisma, actor.id, String(formData.get("requestId") || ""), {
+      key: String(formData.get("key") || ""), reviewReason: String(formData.get("reviewReason") || ""),
+    });
+  } catch (error) {
+    if (error instanceof VarianceLearningError) redirect("/cost-intelligence?error=" + encodeURIComponent(error.message));
+    throw error;
+  }
+  revalidatePath("/cost-intelligence");
+  revalidatePath("/cost-intelligence/sources");
+  redirect("/cost-intelligence?flash=Cost-learning+recommendation+retained+for+review.+No+price+was+changed");
+}
+
 export async function createCostObservation(formData: FormData) {
   await requireStaff();
   const actor = await requireStaff();
