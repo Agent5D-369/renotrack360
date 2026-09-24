@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {PrismaClient} from '@prisma/client';
 import {assembleHomeRecord} from '../lib/home-record';
+import {proposeMemory, reviewMemory} from '../lib/memory';
 
 const db = new PrismaClient({log: []});
 const url = new URL(process.env.DATABASE_URL!);
@@ -58,6 +59,8 @@ test('the record claims only what it can point at, and names what is missing', a
   assert.equal(byKey.get('selections')!.state, 'NOT_RECORDED');
   assert.equal(byKey.get('reports')!.state, 'NOT_RECORDED');
   assert.equal(byKey.get('service')!.state, 'NOT_RECORDED');
+  assert.equal(byKey.get('memory')!.state, 'NOT_RECORDED', 'a house with nothing approved says nothing about it');
+  assert.match(byKey.get('memory')!.summary, /Nothing has been approved about this house yet/);
   assert.match(byKey.get('service')!.summary, /No warranty term or service visit is held/);
   assert.match(byKey.get('agreement')!.lines[0], /original accepted proposal is not retained/, 'no acceptance is invented for a job that has none');
 
@@ -74,7 +77,7 @@ test('the record claims only what it can point at, and names what is missing', a
   assert.equal(record.coverage.invoices, 1);
   assert.match(byKey.get('money')!.lines.join(' '), /Draws implied by the contract: 20% \$2000\.00, 30% \$3000\.00, 40% \$4000\.00, 10% \$1000\.00/);
   assert.match(byKey.get('closeout')!.summary, /\$1000\.00 estimated against \$1058\.00 actual - 5\.80% over/);
-  assert.equal(record.coverage.sectionsNotRecorded, 4);
+  assert.equal(record.coverage.sectionsNotRecorded, 5, 'permits, selections, reports, service and nothing-yet-known about the house');
   assert.ok(record.digest.length === 64);
 });
 
@@ -86,6 +89,24 @@ test('the record keeps up with the job, and its digest changes when the record d
   assert.notEqual(first.digest, second.digest, 'adding evidence changes the record, and the digest notices');
   assert.equal(second.coverage.orderedSteps, first.coverage.orderedSteps);
   assert.match(second.sections.find(section => section.key === 'work')!.lines.join('\n'), /Synthetic pre-cover review recorded after the record was first assembled/);
+});
+
+test('the record carries what the company has learned and had approved about the house', async () => {
+  const f = await fixture();
+  const approved = await proposeMemory(db, 'record-owner', {kind: 'SOURCE_FACT', subjectType: 'PROPERTY', subjectId: f.property.id, subjectLabel: '1 Synthetic Lane',
+    statement: 'The house has a galvanised supply and a single bathroom as built.', basis: 'Recorded from the property condition and the original scope notes.',
+    sources: [{type: 'PROPERTY', id: f.property.id, label: '1 Synthetic Lane'}]});
+  await reviewMemory(db, 'record-owner', approved.id, {decision: 'approve', note: 'Approved: this is what the house was like when the work started.'});
+  await proposeMemory(db, 'record-owner', {kind: 'INTERPRETATION', subjectType: 'PROPERTY', subjectId: f.property.id, subjectLabel: '1 Synthetic Lane',
+    statement: 'The supply is likely to be replaced on the next visit too.', basis: 'A proposal recorded to prove it stays out of the client-facing record.',
+    sources: [{type: 'PROPERTY', id: f.property.id, label: '1 Synthetic Lane'}]});
+  const record = await assembleHomeRecord(db, f.job.id);
+  const memory = record.sections.find(section => section.key === 'memory')!;
+  assert.equal(memory.state, 'RECORDED');
+  assert.match(memory.lines.join('\n'), /galvanised supply and a single bathroom as built/);
+  assert.match(memory.lines.join('\n'), /source fact/);
+  assert.doesNotMatch(memory.lines.join('\n'), /likely to be replaced on the next visit/, 'a proposal is internal and never reaches the client record');
+  assert.equal(record.coverage.sectionsNotRecorded, 4, 'the memory section counts as recorded once it holds something approved');
 });
 
 test('accepted work is reported as accepted, chain included, not step by step', async () => {

@@ -2,6 +2,7 @@ import { Prisma, PrismaClient } from "@prisma/client";
 import { createHash } from "node:crypto";
 import { calculateBillingMilestones, companyBillingSchedule } from "./billing-schedule";
 import { orderedReviewState, packageStatusSelect, stepDefinition } from "./work-package";
+import { memoryFor } from "./memory";
 
 /**
  * The Home Record: a permanent account of one house, assembled from the job's own records.
@@ -41,6 +42,10 @@ export async function assembleHomeRecord(db: PrismaClient, jobId: string) {
   if (!job) throw new Error("Job not found.");
 
   const estimateConversion = await db.estimateConversion.findUnique({ where: { jobId }, include: { acceptance: { include: { snapshot: true, estimate: true } } } });
+  // What the company has learned *and had approved* about this house, which is the point of property
+  // memory: the record gets better as the company works on the property. Proposals are internal working
+  // records and are not shown to the client; a record whose source has moved is shown as under review.
+  const propertyMemory = job.propertyId ? await memoryFor(db, {subjectType: "PROPERTY", subjectId: job.propertyId}) : [];
   const evidenceFiles = await db.fileAsset.findMany({ where: { entityType: "JOB", entityId: jobId }, orderBy: { createdAt: "asc" }, select: { id: true, fileName: true, mimeType: true, createdAt: true, notes: true } });
   const steps = await db.workStepInstance.findMany({ where: { workPackage: { scopeItem: { jobId } } }, orderBy: { position: "asc" },
     select: { id: true, position: true, templateKey: true, definition: true, evidence: { orderBy: { createdAt: "asc" } }, reviews: { orderBy: { sequence: "desc" } }, workPackage: { select: { id: true, scopeItem: { select: { id: true, sourceLineRef: true } } } } } });
@@ -176,6 +181,14 @@ export async function assembleHomeRecord(db: PrismaClient, jobId: string) {
     key: "service", title: "Warranty and service history", state: "NOT_RECORDED",
     summary: "No warranty term or service visit is held against this job yet.",
     lines: ["Warranty terms and the first service visits are recorded here as they happen. Nothing is listed until it exists."],
+  });
+
+  // 11. What the company knows about this house, from its own approved record of it.
+  sections.push({
+    key: "memory", title: "What we know about this house", state: propertyMemory.length ? "RECORDED" : "NOT_RECORDED",
+    summary: propertyMemory.length ? `${propertyMemory.length} approved record${propertyMemory.length === 1 ? "" : "s"} about this property, each naming the records it came from.`
+      : "Nothing has been approved about this house yet. As the company learns something about it and reviews it, it appears here.",
+    lines: propertyMemory.map(record => `${record.statement} — ${record.kind.toLowerCase().replaceAll("_", " ")}${record.stale ? ", under review: a record it came from has changed since it was written" : ""}.`),
   });
 
   const coverage = {
