@@ -51,6 +51,7 @@ const navGroups: Array<{ title: string; defaultOpen: boolean; items: NavItem[] }
       ["New Estimate", "/quotes/field-wizard", Zap],
       ["Estimates", "/estimates", FileCheck],
       ["Cost Intelligence", "/cost-intelligence", TrendingUp],
+      ["Scout", "/scout", Compass],
       ["Cost Catalog", "/cost-catalog", BookOpen]
     ]
   },
