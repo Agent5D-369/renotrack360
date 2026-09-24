@@ -3,6 +3,7 @@ import { orderedReviewState, stepDefinition } from "./work-package";
 import { DEFAULT_ORG_ID } from "./constants";
 import { memoryFor } from "./memory";
 import { varianceLearning } from "./variance-learning";
+import { jobReadiness } from "./readiness";
 
 /**
  * Scout's retrieval half: answers read from the company's own records, with the records named.
@@ -15,7 +16,7 @@ import { varianceLearning } from "./variance-learning";
  * The drafting and reasoning half comes later, over this, once a provider key exists.
  */
 
-export const SCOUT_QUESTIONS = ["blocked-work", "work-about-to-be-covered", "property-memory", "cost-overruns", "decisions-waiting", "job-status"] as const;
+export const SCOUT_QUESTIONS = ["blocked-work", "work-about-to-be-covered", "ready-to-start", "property-memory", "cost-overruns", "decisions-waiting", "job-status"] as const;
 export type ScoutQuestion = typeof SCOUT_QUESTIONS[number];
 
 export type ScoutAnswer = {
@@ -68,6 +69,17 @@ export async function scoutAnswer(db: PrismaClient, question: ScoutQuestion, sub
     return { question, title: "What is about to be covered without its evidence?", state: points.length ? "ANSWERED" : "NOTHING_RECORDED",
       answer: points.length ? `${label(points.length, "hold point is", "hold points are")} next in line with proof still missing.` : "Every hold point that is next in line has its required proof recorded.",
       points, sources };
+  }
+
+  if (question === "ready-to-start") {
+    if (!subject.jobId) return { question, title: "Can this job start?", state: "NEEDS_A_SUBJECT", answer: "Name a job to answer this.", points: [], sources: [] };
+    const readiness = await jobReadiness(db, subject.jobId);
+    const notReady = readiness.items.filter(item => item.state !== "READY");
+    return { question, title: `Can ${readiness.job.jobName} start?`, state: "ANSWERED",
+      answer: readiness.canStart ? `Every readiness item is proven: ${readiness.score.ready} of ${readiness.score.total} recorded as ready, and nothing is left unrecorded.`
+        : `${readiness.score.percentReady}% ready: ${readiness.score.ready} of ${readiness.score.total} items are proven, ${readiness.score.blocked} are blocked and ${readiness.score.unrecorded} cannot be judged from the record${readiness.job.startDate ? `, against a planned start of ${readiness.job.startDate}` : ""}.`,
+      points: notReady.map(item => `${item.title}: ${item.detail}`),
+      sources: notReady.flatMap(item => item.sources).slice(0, 12) };
   }
 
   if (question === "property-memory" || question === "job-status") {

@@ -36,6 +36,7 @@
     "test:estimate-execution": "node scripts/test-access.mjs estimate-execution",
     "test:memory": "node scripts/test-access.mjs memory",
     "test:scout": "node scripts/test-access.mjs scout",
+    "test:readiness": "node scripts/test-access.mjs readiness",
     "test:cost-sources": "node scripts/test-access.mjs cost-sources",
     "test:payments": "node scripts/test-access.mjs payments",
     "test:financial-review": "node scripts/test-access.mjs financial-review",
