@@ -18,7 +18,7 @@ export default async function ChangeOrderDetailPage({ params }: { params: Promis
   const [order, latestApproval] = await Promise.all([
     prisma.changeOrder.findFirstOrThrow({
       where: { id, job: { organizationId: DEFAULT_ORG_ID } },
-      include: { job: { include: { financialBaseline: true } }, clientProfile: true },
+      include: { job: { include: { financialBaseline: true } }, clientProfile: true, appliedChange: true },
     }),
     prisma.clientApproval.findFirst({
       where: { changeOrderId: id, snapshot: { organizationId: DEFAULT_ORG_ID } },
@@ -106,6 +106,7 @@ export default async function ChangeOrderDetailPage({ params }: { params: Promis
             <p className="mb-3 text-xs font-bold uppercase tracking-wide text-muted-foreground">Actions</p>
             <div className="grid gap-2">
               <Link href={"/change-orders/" + order.id + "/edit"} className="text-sm text-primary underline">Review or edit draft</Link>
+              {order.appliedChange && <Link href={`/jobs/${order.jobId}/work-packages`} className="text-sm text-primary underline">Map this change&apos;s added scope into work →</Link>}
               {!order.job.financialBaseline && <Link href={"/jobs/" + order.jobId + "/financial-review"} className="text-sm text-primary underline">Complete owner financial review before issuing</Link>}
               {latestApproval && !activeApproval && <p className="text-xs text-muted-foreground">Previous request: {latestApproval.status}. Only a current reviewed link can accept a new response.</p>}
               {activeApproval ? (

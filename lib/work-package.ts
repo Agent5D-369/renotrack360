@@ -23,38 +23,49 @@ export async function scopeReviewState(db: PrismaClient | Prisma.TransactionClie
   const allocated = items.reduce((sum, item) => sum.plus(item.amount), new Prisma.Decimal(0));
   return { job, items, allocated, digest: hash({ jobId, baselineId: job.financialBaseline.id, contract: job.contractAmount.toFixed(2), updatedAt: job.updatedAt.toISOString(), items: items.map(item => ({ id: item.id, amount: item.amount.toFixed(2) })) }) };
 }
-export async function adoptScopePackage(db: PrismaClient, actorId: string, jobId: string, raw: unknown, root: string) {
+export type ScopeAdoptionPayload = { input: z.infer<typeof scopeInputSchema>; asset: { id: string; sha256: string | null }; inputDigest: string };
+/** Parse and evidence-check one accepted-scope submission. Runs before the adopting transaction. */
+export async function scopeAdoptionPayload(db: PrismaClient, actorId: string, jobId: string, raw: unknown, root: string): Promise<ScopeAdoptionPayload> {
   const parsed = scopeInputSchema.safeParse(raw);
   if (!parsed.success) throw new FinancialRecordError("Complete the documented scope, responsible people, measurements and owner acknowledgment: " + parsed.error.issues[0].path.join("."));
   const input = parsed.data;
   const { asset } = await readPrivateAsset(db, { id: actorId, organizationId: DEFAULT_ORG_ID }, input.sourceFileId, root);
   if (asset.entityType !== "JOB" || asset.entityId !== jobId || asset.mimeType !== "application/pdf") throw new FinancialRecordError("Select the private accepted-scope PDF belonging to this job.");
-  const inputDigest = hash({ actorId, jobId, input, sourceSha256: asset.sha256 });
-  return db.$transaction(async tx => {
-    const organizationId = await financeActor(tx, actorId, true);
-    const existing = await tx.scopeItem.findUnique({ where: { organizationId_requestId: { organizationId, requestId: input.requestId } }, include: { workPackage: true } });
-    if (existing) { if (existing.inputDigest !== inputDigest || !existing.workPackage) throw new FinancialRecordError("This scope request was already used. Reload the page."); return existing.workPackage; }
-    const totals = await verifyReviewedJob(tx, jobId), current = await scopeReviewState(tx, jobId);
-    if (!totals || current.digest !== input.reviewedDigest) throw new FinancialRecordError("The contract or scoped allocation changed. Reload and review before adopting scope.");
-    const phase = await tx.renovationPhase.findFirst({ where: { id: input.phaseId, jobId } });
-    if (!phase) throw new FinancialRecordError("Select an existing phase belonging to this job.");
-    const version = await tx.workItemVersion.findFirst({ where: { id: input.workItemVersionId, organizationId } });
-    const price = await tx.priceSnapshot.findFirst({ where: { id: input.priceSnapshotId, organizationId } });
-    if (!version || !price) throw new FinancialRecordError("Work version or pricing scenario access denied.");
-    const template = workItemSchema.parse(version.content);
-    if (workItemDigest(template) !== version.contentDigest) throw new FinancialRecordError("The retained work definition could not be verified.");
-    if (!price.sellingPrice.eq(input.agreedAmount)) throw new FinancialRecordError("The agreed scope amount must match its retained pricing scenario. Do not reprice an old contract here.");
-    if (current.allocated.plus(price.sellingPrice).gt(totals.contract)) throw new FinancialRecordError("Scoped allocations cannot exceed the reviewed current contract. Resolve the scope or approved change first.");
-    if (await tx.scopeItem.findUnique({ where: { jobId_sourceLineRef: { jobId, sourceLineRef: input.sourceLineRef } } })) throw new FinancialRecordError("That contract line is already mapped. Do not generate its work twice.");
-    const scope = await tx.scopeItem.create({ data: { organizationId, jobId, requestId: input.requestId, inputDigest, sourceLineRef: input.sourceLineRef,
-      sourceFileId: asset.id, sourceSha256: asset.sha256!, workItemVersionId: version.id, priceSnapshotId: price.id, amount: price.sellingPrice,
-      reviewedById: actorId, content: scopeContentSchema.parse(input) } });
-    const workPackage = await tx.workPackage.create({ data: { scopeItemId: scope.id, phaseId: phase.id, createdById: actorId,
-      steps: { create: template.steps.map((step, position) => ({ position, templateKey: step.key, definition: step })) } } });
-    await tx.auditEvent.create({ data: { organizationId, actorUserId: actorId, action: "ACCEPTED_SCOPE_MAPPED", entityType: "WorkPackage", entityId: workPackage.id,
-      metadata: { scopeItemId: scope.id, inputDigest, sourceSha256: asset.sha256, templateDigest: version.contentDigest, amount: price.sellingPrice.toFixed(2), contractChanged: false, fieldWorkReleased: false } } });
-    return workPackage;
-  });
+  return { input, asset: { id: asset.id, sha256: asset.sha256 }, inputDigest: hash({ actorId, jobId, input, sourceSha256: asset.sha256 }) };
+}
+/**
+ * The adopting transaction itself. Shared so an approved change can map its added scope under exactly
+ * the same invariants as a contract line, inside the caller's own transaction.
+ */
+export async function adoptScopePackageWithin(tx: Prisma.TransactionClient, actorId: string, jobId: string, payload: ScopeAdoptionPayload) {
+  const { input, inputDigest, asset } = payload;
+  const organizationId = await financeActor(tx, actorId, true);
+  const existing = await tx.scopeItem.findUnique({ where: { organizationId_requestId: { organizationId, requestId: input.requestId } }, include: { workPackage: true } });
+  if (existing) { if (existing.inputDigest !== inputDigest || !existing.workPackage) throw new FinancialRecordError("This scope request was already used. Reload the page."); return existing.workPackage; }
+  const totals = await verifyReviewedJob(tx, jobId), current = await scopeReviewState(tx, jobId);
+  if (!totals || current.digest !== input.reviewedDigest) throw new FinancialRecordError("The contract or scoped allocation changed. Reload and review before adopting scope.");
+  const phase = await tx.renovationPhase.findFirst({ where: { id: input.phaseId, jobId } });
+  if (!phase) throw new FinancialRecordError("Select an existing phase belonging to this job.");
+  const version = await tx.workItemVersion.findFirst({ where: { id: input.workItemVersionId, organizationId } });
+  const price = await tx.priceSnapshot.findFirst({ where: { id: input.priceSnapshotId, organizationId } });
+  if (!version || !price) throw new FinancialRecordError("Work version or pricing scenario access denied.");
+  const template = workItemSchema.parse(version.content);
+  if (workItemDigest(template) !== version.contentDigest) throw new FinancialRecordError("The retained work definition could not be verified.");
+  if (!price.sellingPrice.eq(input.agreedAmount)) throw new FinancialRecordError("The agreed scope amount must match its retained pricing scenario. Do not reprice an old contract here.");
+  if (current.allocated.plus(price.sellingPrice).gt(totals.contract)) throw new FinancialRecordError("Scoped allocations cannot exceed the reviewed current contract. Resolve the scope or approved change first.");
+  if (await tx.scopeItem.findUnique({ where: { jobId_sourceLineRef: { jobId, sourceLineRef: input.sourceLineRef } } })) throw new FinancialRecordError("That contract line is already mapped. Do not generate its work twice.");
+  const scope = await tx.scopeItem.create({ data: { organizationId, jobId, requestId: input.requestId, inputDigest, sourceLineRef: input.sourceLineRef,
+    sourceFileId: asset.id, sourceSha256: asset.sha256!, workItemVersionId: version.id, priceSnapshotId: price.id, amount: price.sellingPrice,
+    reviewedById: actorId, content: scopeContentSchema.parse(input) } });
+  const workPackage = await tx.workPackage.create({ data: { scopeItemId: scope.id, phaseId: phase.id, createdById: actorId,
+    steps: { create: template.steps.map((step, position) => ({ position, templateKey: step.key, definition: step })) } } });
+  await tx.auditEvent.create({ data: { organizationId, actorUserId: actorId, action: "ACCEPTED_SCOPE_MAPPED", entityType: "WorkPackage", entityId: workPackage.id,
+    metadata: { scopeItemId: scope.id, inputDigest, sourceSha256: asset.sha256, templateDigest: version.contentDigest, amount: price.sellingPrice.toFixed(2), contractChanged: false, fieldWorkReleased: false } } });
+  return workPackage;
+}
+export async function adoptScopePackage(db: PrismaClient, actorId: string, jobId: string, raw: unknown, root: string) {
+  const payload = await scopeAdoptionPayload(db, actorId, jobId, raw, root);
+  return db.$transaction(tx => adoptScopePackageWithin(tx, actorId, jobId, payload));
 }
 
 export const packageInclude = { scopeItem: { include: { job: true, workItemVersion: true, priceSnapshot: true } }, phase: true,

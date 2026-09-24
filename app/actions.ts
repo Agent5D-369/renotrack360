@@ -2249,13 +2249,36 @@ export async function testSmtpConnection(formData: FormData) {
 export async function adoptWorkItemPilot(formData: FormData) {
   await requireStaff();
   const actor = await requireStaff();
-  const { adoptShowerPilot, WorkItemError } = await import("@/lib/work-item-version");
+  const { adoptWorkItem, WorkItemError } = await import("@/lib/work-item-version");
+  const { showerPilot, subfloorRepairPilot } = await import("@/lib/work-item-pilot");
   if (formData.get("planningAcknowledged") !== "on") redirect("/service-templates/work-items?error=Review+the+planning+acknowledgment+first");
+  const template = [showerPilot, subfloorRepairPilot].find(candidate => candidate.templateCode === String(formData.get("templateCode") || showerPilot.templateCode));
+  if (!template) redirect("/service-templates/work-items?error=Unknown+planning+template");
   let id: string;
-  try { id = (await adoptShowerPilot(prisma, actor.id, String(formData.get("reviewedDigest") || ""))).id; }
+  try { id = (await adoptWorkItem(prisma, actor.id, template, String(formData.get("reviewedDigest") || ""))).id; }
   catch (error) { if (error instanceof WorkItemError) redirect("/service-templates/work-items?error=" + encodeURIComponent(error.message)); throw error; }
   revalidatePath("/service-templates/work-items");
   redirect("/service-templates/work-items/" + id);
+}
+
+/** Map the added scope an already-applied, client-approved change paid for into ordered work. */
+export async function mapApprovedChangeScopeAction(changeOrderId: string, formData: FormData) {
+  await requireStaff();
+  const actor = await requireStaff();
+  const { mapApprovedChangeScope } = await import("@/lib/change-execution");
+  const { storageRoot, MediaError } = await import("@/lib/private-media");
+  const { FinancialRecordError } = await import("@/lib/finance-lock");
+  const { getOwnedPackage } = await import("@/lib/work-package");
+  const { changeOrderInOrganization } = await import("@/lib/delivery-scope");
+  const order = await prisma.changeOrder.findFirst({ where: changeOrderInOrganization(actor.organizationId, { id: changeOrderId }), select: { jobId: true } });
+  if (!order) redirect("/change-orders?error=Change+order+not+found");
+  let packageId: string;
+  try { packageId = (await mapApprovedChangeScope(prisma, actor.id, changeOrderId, Object.fromEntries(formData), await storageRoot())).id; }
+  catch (error) { if (error instanceof FinancialRecordError || error instanceof MediaError) redirect(`/change-orders/${changeOrderId}?error=` + encodeURIComponent(error.message)); throw error; }
+  const work = await getOwnedPackage(prisma, packageId);
+  revalidatePath(`/change-orders/${changeOrderId}`);
+  revalidatePath(`/jobs/${order.jobId}/work-packages`);
+  redirect(`/work-packages/${work.id}?flash=Approved+change+scope+mapped+into+ordered+work`);
 }
 
 export async function createCostObservation(formData: FormData) {

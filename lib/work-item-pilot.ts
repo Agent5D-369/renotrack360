@@ -156,6 +156,104 @@ export const showerPilot: WorkItemContent = workItemSchema.parse({
   })),
 });
 
+// Ordered work for a concealed water-damaged floor, discovered when the floor is opened. The same
+// contract as the shower pilot applies: no price, a basis for every cost component, and a named
+// reviewer for every hold point.
+const subfloorRepairContent = {
+  templateCode: "FS-SUBFLOOR-WET-REPAIR", name: "Wet subfloor and floor-framing repair", edition: "2026-09-24-v1",
+  purpose: "Internal planning template for repairing floor sheathing and framing damaged by a concealed leak, discovered when a floor is opened. Adoption retains this plan; each job still needs its own engineered repair detail, moisture readings, named installer and inspection records.",
+  scope: ["Assessment and measurement of wetting, removal and disposal of material that cannot recover, drying verification, repair of sheathing and framing to the job's recorded detail, and the release record that lets the covering work start.", "The repair of an existing floor assembly only; it does not design a new structural system or replace an engineered detail."],
+  exclusions: ["The leak source itself unless separately scoped and approved, foundation or beam repair, and any structural alteration beyond the recorded repair detail.", "Decorative finishes, tile and waterproofing, which follow this repair and are scoped separately."],
+  assumptions: ["Measure the opened area before pricing or ordering; treat every figure here as a basis for measurement, not a quantity.", "Obtain and record the engineer's or builder's repair detail for this job before structural repair. Stop and obtain a reviewed variation when the recorded detail does not fit what the floor actually shows.", "Record the moisture acceptance threshold and the drying method for this job. Verify the current guidance and applicable project inspection requirements before work; when guidance and this template disagree, follow the guidance and record the difference.", "Flipside's QC responsibility is named per job. Template adoption is not an engineering judgment, a site inspection or permission to cover unrepaired framing."],
+  costInputs: ["Measured sheathing area, joist length and count, and the fastening the recorded detail requires, including waste and freight.", "Actual panel, joist, fastener and connector selections at the current dated supplier quote.", "Recorded field hours for removal, drying verification, repair and re-support at documented replacement rates; do not double-count hours between this item and the waterproofing item it precedes.", "Measured disposal volume and dumpster cost, drying equipment and monitoring hours, and any separately scoped permit or re-inspection time. Apply documented risk before the target gross margin; no default material price or production-hour allowance is invented."],
+  reviewerPolicy: "The recorded competent installer performs the repair; the repair detail's source of authority is named per job; Flipside QC reviews the moisture readings, the photographs and the repair record and releases the dependent waterproofing before anything covers the repair.",
+  source: { title: "Moisture Control Guidance for Building Design, Construction and Maintenance", url: "https://www.epa.gov/sites/default/files/2014-08/documents/moisture-control.pdf", edition: "EPA 402-F-13053, December 2013", retrievedAt: "2026-09-24", sha256: "5e3b1e39fe83ecc981d8e87b5cc9778c03eb5f6a9c45cb9486f9700ceb1a9e47", pages: "24 (water travels along floor joists); 54-55 (concealed leaks and hard-to-access damage); 87 (inspection, repair or replacement and documenting the response); consult the full guidance for the selected repair" },
+  steps: [
+    { key: "damage-map", title: "Assess and map the damage before repairing", holdPoint: true, condition: null,
+      instructions: "Record moisture readings, the measured extent of soft, delaminated or swollen sheathing, the affected joist ends, and the source of the wetting. Separate material that can dry in place from material that must be removed, and record where the water came from before anything is closed.",
+      evidence: [evidence("damage-photos", "Wide and detail photos of the opened floor, the joists and the leak source", "PHOTO"), evidence("damage-map", "Moisture readings, measured extent, identified source and the removal or drying decision", "RECORD")] },
+    { key: "remove-and-dispose", title: "Remove and dispose of material that cannot recover", holdPoint: false, condition: null,
+      instructions: "Remove the sheathing and framing identified for removal, protect the area below and around the work, and record what was removed, how it was disposed of, and what was retained because it can recover.",
+      evidence: [evidence("removal-record", "Removed material, disposal and the retained material left to dry", "RECORD"), evidence("removal-photos", "Photographs after removal showing the extent actually opened", "PHOTO")] },
+    { key: "drying-verified", title: "Verify the framing is dry before the repair is closed", holdPoint: true, condition: null,
+      instructions: "Record the drying method, the elapsed period and the moisture readings against this job's acceptance threshold. Extend the drying period rather than closing over framing that has not reached it.",
+      evidence: [evidence("dryness-readings", "Acceptance threshold, drying method and the readings that meet it", "RECORD")] },
+    { key: "joist-repair", title: "Repair the framing to the recorded detail", holdPoint: true, condition: null,
+      instructions: "Carry out the repair exactly as the job's recorded engineered or builder's detail states, including the sistering length, fastening schedule and bearing. Record any deviation and obtain review before proceeding.",
+      evidence: [evidence("repair-photos", "The completed repair in place before any covering", "PHOTO"), evidence("repair-record", "The repair detail used, materials and fastening actually installed", "RECORD"), evidence("repair-review", "Named reviewer acceptance of the repair detail and photographs", "REVIEW")] },
+    { key: "sheathing-install", title: "Install the new sheathing to the recorded schedule", holdPoint: false, condition: null,
+      instructions: "Install the selected panel to the thickness, span rating, panel direction, gap and fastening the recorded detail and the panel's current instructions require. Record the actual panel, its thickness and the fastening used.",
+      evidence: [evidence("panel-record", "Panel type, thickness, span rating and the fastening actually installed", "RECORD"), evidence("sheathing-photos", "The installed sheathing and its joints before covering", "PHOTO")] },
+    { key: "plumbing-resupport", title: "Re-support and confirm the plumbing in the repair", holdPoint: false, condition: null,
+      instructions: "Re-support, protect and test the plumbing that passes through the repair, and record the responsible trade and the result. Stop and obtain approval when the plumbing must be altered beyond the recorded repair.",
+      evidence: [evidence("plumbing-record", "Responsible trade, re-support performed and the test or check result", "RECORD")] },
+    { key: "surround-rebuild", title: "Rebuild the surrounding substrate for the covering work", holdPoint: true, condition: null,
+      instructions: "Rebuild the wall or window surround and the substrate the following waterproofing and tile work depends on, to the flatness, support and clearances that work requires. Record the substrate condition before it is covered.",
+      evidence: [evidence("surround-photos", "The rebuilt surround and substrate before covering", "PHOTO"), evidence("surround-review", "Reviewer acceptance of the substrate against the following scope's requirements", "REVIEW")] },
+    { key: "repair-release", title: "Accept the repair record and release the covering work", holdPoint: true, condition: null,
+      instructions: "The named QC reviewer checks the readings, the photographs, the repair record and any required authority acceptance, then records the release decision before waterproofing or tile starts. A checklist alone is not proof of acceptance.",
+      evidence: [evidence("repair-release-record", "Named reviewer, date, evidence reviewed and the release decision", "REVIEW")] }
+  ]
+};
+
+const subfloorRepairQuality: Record<string, string[]> = {
+  "damage-map": ["Moisture readings recorded against a stated threshold", "The leak source identified, not assumed away"],
+  "remove-and-dispose": ["Only material that cannot recover is removed", "The extent actually opened is photographed"],
+  "drying-verified": ["Readings meet the recorded threshold before closing", "The drying method and elapsed period are recorded"],
+  "joist-repair": ["The repair matches the recorded detail", "Any deviation is reviewed before covering"],
+  "sheathing-install": ["Panel thickness, span rating and fastening match the recorded requirement", "Joints and gaps are recorded before covering"],
+  "plumbing-resupport": ["The responsible trade is named", "The check or test result is recorded, not assumed"],
+  "surround-rebuild": ["Substrate flatness and support suit the following scope", "The substrate is recorded before it is covered"],
+  "repair-release": ["The reviewer has seen the evidence", "The release decision is written before covering work starts"]
+};
+const subfloorRepairDone: Record<string, string> = {
+  "damage-map": "The measured extent, the readings and the source of the wetting are recorded, and every area is decided as dry-in-place or remove.",
+  "remove-and-dispose": "Removal, disposal and the retained material are recorded with photographs of the extent actually opened.",
+  "drying-verified": "Recorded readings meet this job's acceptance threshold, or the drying period is extended rather than closed over.",
+  "joist-repair": "The repair matches the job's recorded detail and a named reviewer has accepted the record and photographs.",
+  "sheathing-install": "The installed panel and fastening match the recorded requirement and are photographed before covering.",
+  "plumbing-resupport": "The plumbing is re-supported, the responsible trade is named and the result is recorded.",
+  "surround-rebuild": "The rebuilt substrate meets the following scope's requirements and is recorded before covering.",
+  "repair-release": "A named reviewer has accepted the whole repair record and released the covering work in writing."
+};
+
+export const subfloorRepairPilot: WorkItemContent = workItemSchema.parse({
+  ...subfloorRepairContent,
+  identity: { trade: "Carpentry and structural repair", category: "Floor sheathing and framing repair", unit: "each" },
+  clientDescription: "Repair of floor sheathing and framing that was damaged by a concealed leak, including the moisture readings, removal, repair and release records that show the floor was repaired properly before anything covers it.",
+  allowances: ["No material allowance is implied: the panel, joist, fastener and connector quantities are measured from the opened floor and priced from the current dated supplier quote for this job."],
+  costModel: {
+    basis: "Priced per repair from the measured opened area, the joists and fasteners the recorded detail requires, and recorded field hours. No default material price or production-hour allowance is invented.",
+    labor: "Recorded removal, drying-monitoring, repair, re-support and QC hours at documented replacement rates.",
+    materials: "The selected sheathing, framing material, fasteners and connectors at the current dated supplier quote.",
+    equipment: "Drying and monitoring equipment, and any temporary support this site actually requires.",
+    productivity: "Actual installer hours per measured area and per joist, accumulated across completed repairs rather than assumed.",
+    waste: "Measured area plus the cutting and damage allowance the recorded panel layout produces.",
+    mobilization: "Mobilization and site setup recorded when the repair needs a separate visit or a return visit to dry.",
+    cleanup: "Protection and cleanup recorded as its own line rather than absorbed silently.",
+    disposal: "Measured disposal volume for removed sheathing, framing and affected debris.",
+    rangeBasis: "A low, target and high range is quoted only from comparable completed repairs; until then the estimate rests on the measured basis above.",
+    complexityModifiers: ["Access and occupancy", "Concealed or further damage found behind the repair", "Rush schedule or occupied space below", "Engineered detail or inspection requirement"],
+    marketIndexNote: "The applicable market cost factor is applied to labour, material and permit costs at pricing time, and the applied index is retained with the scenario.",
+  },
+  operations: {
+    predecessors: ["The leak source is stopped or separately approved", "The floor is opened and the damage is measurable", "The covering scope that depends on this repair is known, so the substrate requirements are clear"],
+    successors: ["Waterproofing and pre-cover review", "Tile and finish work", "Final floor finishes"],
+    tradeResponsibility: "The recorded competent installer performs removal and repair; any plumbing re-support is named per job; the source of the structural repair detail is named per job; Flipside QC reviews the readings and the repair record and releases the covering work.",
+    expectedDuration: "Recorded per job; drying and monitoring alone can require a return visit before the repair is closed.",
+    crewAssumptions: ["One competent carpenter plus removal labor", "QC review time, and drying or monitoring time when the framing must recover in place"],
+    selectionRequirements: ["Sheathing thickness, span rating and fastening confirmed before ordering", "The following covering scope's substrate requirements confirmed before the surround is rebuilt"],
+    procurementRequirements: ["Sheathing, framing material and connectors on site before the repair is closed", "Supplier quote dated and attached to the price"],
+    permitDependencies: ["Any structural or inspection requirement applicable to this jurisdiction recorded before work, including re-inspection of work already inspected"],
+  },
+  steps: subfloorRepairContent.steps.map(step => ({
+    ...step,
+    qualityRequirements: subfloorRepairQuality[step.key] ?? [],
+    inspectionPoint: step.holdPoint,
+    definitionOfDone: subfloorRepairDone[step.key] ?? "Reviewed and accepted by the recorded QC reviewer.",
+  })),
+});
+
 export function workItemDigest(content: WorkItemContent) {
   return createHash("sha256").update(JSON.stringify(workItemSchema.parse(content))).digest("hex");
 }
