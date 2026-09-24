@@ -33,6 +33,7 @@
     "test:variance-learning": "node scripts/test-access.mjs variance-learning",
     "test:home-record": "node scripts/test-access.mjs home-record",
     "test:field-day": "node scripts/test-access.mjs field-day",
+    "test:estimate-execution": "node scripts/test-access.mjs estimate-execution",
     "test:cost-sources": "node scripts/test-access.mjs cost-sources",
     "test:payments": "node scripts/test-access.mjs payments",
     "test:financial-review": "node scripts/test-access.mjs financial-review",
