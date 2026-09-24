@@ -31,6 +31,7 @@
     "test:work-items": "node scripts/test-access.mjs work-items",
     "test:change-execution": "node scripts/test-access.mjs change-execution",
     "test:variance-learning": "node scripts/test-access.mjs variance-learning",
+    "test:home-record": "node scripts/test-access.mjs home-record",
     "test:cost-sources": "node scripts/test-access.mjs cost-sources",
     "test:payments": "node scripts/test-access.mjs payments",
     "test:financial-review": "node scripts/test-access.mjs financial-review",

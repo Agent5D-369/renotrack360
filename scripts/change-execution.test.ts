@@ -89,7 +89,7 @@ test('only an applied change maps its added scope, once, under the change\'s own
 
   const audit = await db.auditEvent.findFirst({where: {action: 'APPROVED_CHANGE_SCOPE_MAPPED'}, orderBy: {createdAt: 'desc'}});
   assert.equal((audit?.metadata as {changeOrderId: string}).changeOrderId, order.id);
-  assert.equal((audit?.metadata as {scheduleMoved: boolean}).scheduleMoved, false, 'the approved days are not silently moved by the mapping');
+  assert.equal((audit?.metadata as {scheduleChangedHere: boolean}).scheduleChangedHere, false, 'the mapping is not what moves the schedule');
 
   assert.equal((await mapApprovedChangeScope(db, actor.id, order.id, input, root)).id, work.id, 'a retry with the same request returns the same package');
   const secondRequest = mapping(f, {reviewedDigest: (await scopeReviewState(db, f.job.id)).digest});
@@ -111,6 +111,37 @@ test('the mapping takes the amount and scenario from the change, never from the 
   assert.equal(owned.scopeItem.amount.toString(), order.appliedChange!.amount.toString());
   assert.equal(owned.scopeItem.priceSnapshotId, order.priceSnapshotId);
   assert.equal(owned.scopeItem.sourceLineRef, changeLineRef(order.id));
+});
+
+test('an approved time impact moves the remaining dated schedule, and says so when nothing was dated', async () => {
+  const dated = await fixture();
+  const target = new Date('2026-12-18T00:00:00Z');
+  const openPhaseStart = new Date('2026-10-06T00:00:00Z');
+  const closedPhaseStart = new Date('2026-09-01T00:00:00Z');
+  await db.job.update({where: {id: dated.job.id}, data: {targetCompletion: target}});
+  await db.renovationPhase.update({where: {id: dated.phase.id}, data: {startDate: openPhaseStart, completionDate: new Date('2026-11-30T00:00:00Z')}});
+  const closed = await db.renovationPhase.create({data: {jobId: dated.job.id, phaseNumber: 1, phaseName: 'Completed first phase', status: 'COMPLETE', startDate: closedPhaseStart}});
+  const undated = await db.renovationPhase.create({data: {jobId: dated.job.id, phaseNumber: 3, phaseName: 'Undated phase'}});
+  await approve(dated.order);
+
+  const shiftedJob = await db.job.findUniqueOrThrow({where: {id: dated.job.id}});
+  assert.equal(shiftedJob.targetCompletion!.toISOString(), new Date(target.getTime() + 3 * 86_400_000).toISOString(), 'the job target completion moves by the approved days');
+  const shiftedPhase = await db.renovationPhase.findUniqueOrThrow({where: {id: dated.phase.id}});
+  assert.equal(shiftedPhase.startDate!.toISOString(), new Date(openPhaseStart.getTime() + 3 * 86_400_000).toISOString());
+  assert.equal(shiftedPhase.completionDate!.toISOString(), new Date(Date.parse('2026-11-30T00:00:00Z') + 3 * 86_400_000).toISOString());
+  assert.equal((await db.renovationPhase.findUniqueOrThrow({where: {id: closed.id}})).startDate!.toISOString(), closedPhaseStart.toISOString(), 'a completed phase is history and does not move');
+  assert.equal((await db.renovationPhase.findUniqueOrThrow({where: {id: undated.id}})).startDate, null);
+  const shift = await db.auditEvent.findFirstOrThrow({where: {action: 'CHANGE_SCHEDULE_SHIFTED', entityId: dated.job.id}});
+  assert.equal((shift.metadata as {applied: boolean}).applied, true);
+  assert.equal((shift.metadata as {phasesMoved: number}).phasesMoved, 1, 'only the phase with remaining work and dates moved');
+  assert.equal((shift.metadata as {undated: boolean}).undated, false);
+  assert.equal((await db.job.findUniqueOrThrow({where: {id: dated.job.id}})).contractAmount.toString(), '11666.67', 'the contract moved in the same transaction');
+
+  const undatedJob = await fixture();
+  await approve(undatedJob.order);
+  const quiet = await db.auditEvent.findFirstOrThrow({where: {action: 'CHANGE_SCHEDULE_SHIFTED', entityId: undatedJob.job.id}});
+  assert.equal((quiet.metadata as {undated: boolean}).undated, true, 'an undated job does not claim its schedule moved');
+  assert.equal((quiet.metadata as {applied: boolean}).applied, false);
 });
 
 test('a stale review digest and a credit change are both refused, and an audit failure rolls the mapping back', async () => {

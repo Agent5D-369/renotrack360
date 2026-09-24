@@ -85,7 +85,7 @@ export async function mapApprovedChangeScope(db: PrismaClient, actorId: string, 
     const workPackage = await adoptScopePackageWithin(tx, actorId, order.jobId, payload);
     if (!existing) await tx.auditEvent.create({ data: { organizationId, actorUserId: actorId, action: "APPROVED_CHANGE_SCOPE_MAPPED", entityType: "WorkPackage", entityId: workPackage.id,
       metadata: { changeOrderId: current.id, appliedChangeId: current.appliedChange.id, scopeItemId: workPackage.scopeItemId, amount: current.appliedChange.amount.toFixed(2),
-        addedDays: current.appliedChange.addedDays, pricedFromChange: true, contractChanged: false, scheduleMoved: false } } });
+        addedDays: current.appliedChange.addedDays, pricedFromChange: true, contractChanged: false, scheduleChangedHere: false } } });
     return workPackage;
   });
 }

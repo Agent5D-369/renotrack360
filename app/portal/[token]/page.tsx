@@ -138,6 +138,9 @@ export default async function ClientPortalPage({
             {job.property?.propertyAddress &&
               ` · ${job.property.propertyAddress}`}
           </p>
+          <p className="mt-2 text-sm">
+            <Link href={`/portal/${token}/record`} className="font-semibold text-primary underline">The record of your house →</Link>
+          </p>
         </div>
 
         {/* Phase progress + full timeline */}

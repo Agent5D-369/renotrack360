@@ -102,6 +102,28 @@ export async function issueChangeApproval(db: PrismaClient, actorId: string, id:
 }
 
 export class ChangeApprovalError extends Error { constructor(message: string, public status: number) { super(message); } }
+
+/**
+ * Move the remaining dated schedule by an approved time impact.
+ *
+ * The rule, stated so it can be argued with rather than guessed at: the job's target completion moves by
+ * the approved days, and so does every phase that is not already complete and has a date. A schedule with
+ * no dates is not touched, and the caller records that no date moved, so an undated job never reads as
+ * though its schedule was adjusted.
+ */
+async function shiftRemainingSchedule(tx: Prisma.TransactionClient, jobId: string, addedDays: number) {
+  if (addedDays <= 0) return { applied: false, jobTargetCompletionMoved: false, phasesMoved: 0, undated: true };
+  const shift = (value: Date | null) => value ? new Date(value.getTime() + addedDays * 86_400_000) : null;
+  const job = await tx.job.findUniqueOrThrow({ where: { id: jobId }, select: { targetCompletion: true } });
+  const phases = await tx.renovationPhase.findMany({ where: { jobId, status: { not: "COMPLETE" }, OR: [{ startDate: { not: null } }, { completionDate: { not: null } }] }, select: { id: true, startDate: true, completionDate: true } });
+  for (const phase of phases) {
+    await tx.renovationPhase.update({ where: { id: phase.id }, data: { startDate: shift(phase.startDate), completionDate: shift(phase.completionDate) } });
+  }
+  const jobTargetCompletionMoved = job.targetCompletion !== null;
+  if (jobTargetCompletionMoved) await tx.job.update({ where: { id: jobId }, data: { targetCompletion: shift(job.targetCompletion) } });
+  return { applied: jobTargetCompletionMoved || phases.length > 0, jobTargetCompletionMoved, phasesMoved: phases.length, undated: !jobTargetCompletionMoved && phases.length === 0 };
+}
+
 export async function readChangeApproval(db: PrismaClient | Prisma.TransactionClient, token: string) {
   if (!/^[a-f0-9]{64}$/.test(token)) throw new ChangeApprovalError("Approval not found.", 404);
   const approval = await db.clientApproval.findUnique({ where: { token }, include: { snapshot: { include: { job: { include: { organization: true } }, changeOrder: true } } } });
@@ -141,6 +163,12 @@ export async function decideChangeApproval(db: PrismaClient, token: string, raw:
       if (mappedScope && contract.lt(mappedScope)) throw new ChangeApprovalError("This credit conflicts with retained work scope. Resolve the scope adjustment before applying it.", 409);
       await tx.appliedChangeOrder.create({ data: { organizationId: snapshot.organizationId, jobId: snapshot.jobId, changeOrderId: snapshot.changeOrderId, snapshotId: snapshot.id, amount: content.addedCost, addedDays: content.addedTime, signerName: input.signerName } });
       await tx.job.update({ where: { id: snapshot.jobId }, data: { contractAmount: contract, balanceDue: contract.minus(totals.paid) } });
+      // The approved time impact lands with the contract, on the dated schedule that still has work in it.
+      // Undated schedules are left alone and the audit says so, because "the schedule moved" is only true
+      // when there was a date to move.
+      const scheduleShift = await shiftRemainingSchedule(tx, snapshot.jobId, content.addedTime);
+      await tx.auditEvent.create({ data: { organizationId: snapshot.organizationId, action: "CHANGE_SCHEDULE_SHIFTED", entityType: "Job", entityId: snapshot.jobId,
+        metadata: { changeOrderId: snapshot.changeOrderId, addedDays: content.addedTime, ...scheduleShift } } });
       await tx.changeOrder.update({ where: { id: snapshot.changeOrderId }, data: { status: "APPROVED", approvedDate: now } });
     } else await tx.changeOrder.update({ where: { id: snapshot.changeOrderId }, data: { status: "DECLINED" } });
     await tx.clientApproval.update({ where: { id: approval.id }, data: { status, signerName: input.signerName, ipAddressHash: ipHash, approvedAt: status === "APPROVED" ? now : null, declinedAt: status === "DECLINED" ? now : null, viewedAt: approval.viewedAt ?? now } });
