@@ -481,6 +481,8 @@ model WaitlistEntry {
 model Organization {
   costSourceVersions CostSourceVersion[]
   scopeItems ScopeItem[]
+  takeoffs           Takeoff[]
+  memoryRecords      MemoryRecord[]
 
   id                 String   @id @default(cuid())
   name               String   @default("RenoTrack360")
@@ -2636,6 +2638,44 @@ model EstimateConversion {
   createdAt DateTime @default(now())
   acceptance EstimateAcceptance @relation(fields: [acceptanceId], references: [id], onDelete: Restrict)
   job Job @relation(fields: [jobId], references: [id], onDelete: Restrict)
+}
+
+/// Institutional memory: one claim about the company's work, with the records it came from pinned by
+/// digest. Memory that cannot be traced back to records, or whose records have since changed, is not
+/// allowed to look like knowledge - it is marked stale until a person reviews it again.
+model MemoryRecord {
+  id             String        @id @default(cuid())
+  organizationId String
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  kind           MemoryKind
+  subjectType    String
+  subjectId      String?
+  subjectLabel   String
+  statement      String        @db.Text
+  basis          String        @db.Text
+  sources        Json
+  status         MemoryStatus  @default(PROPOSED)
+  proposedById   String
+  proposedAt     DateTime      @default(now())
+  reviewedById   String?
+  reviewedAt     DateTime?
+  reviewNote     String?       @db.Text
+
+  @@index([organizationId, status, proposedAt])
+  @@index([organizationId, subjectType, subjectId])
+}
+
+enum MemoryKind {
+  SOURCE_FACT
+  DERIVED_METRIC
+  INTERPRETATION
+  LESSON
+}
+
+enum MemoryStatus {
+  PROPOSED
+  APPROVED
+  REJECTED
 }
 
 model MilestoneInvoiceDraft {
