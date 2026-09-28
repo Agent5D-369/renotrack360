@@ -152,3 +152,18 @@ export function costCatalogItemInOrganization(
 ): Prisma.CostCatalogItemWhereInput {
   return { AND: [{ organizationId: verifiedOrganizationId(organizationId) }, where] };
 }
+
+export function takeoffInOrganization(
+  organizationId: string,
+  where: Prisma.TakeoffWhereInput = {},
+): Prisma.TakeoffWhereInput {
+  const id = verifiedOrganizationId(organizationId);
+  return { AND: [
+    { organizationId: id },
+    { OR: [{ quoteId: null }, { quote: { organizationId: id } }] },
+    { OR: [{ propertyId: null }, { property: { organizationId: id } }] },
+    { OR: [{ leadId: null }, { lead: { organizationId: id } }] },
+    { OR: [{ jobId: null }, { job: { organizationId: id } }] },
+    where,
+  ] };
+}

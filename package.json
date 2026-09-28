@@ -38,6 +38,7 @@
     "test:scout": "node scripts/test-access.mjs scout",
     "test:readiness": "node scripts/test-access.mjs readiness",
     "test:selections": "node scripts/test-access.mjs selections",
+    "test:takeoff": "node scripts/test-access.mjs takeoff",
     "test:cost-sources": "node scripts/test-access.mjs cost-sources",
     "test:payments": "node scripts/test-access.mjs payments",
     "test:financial-review": "node scripts/test-access.mjs financial-review",

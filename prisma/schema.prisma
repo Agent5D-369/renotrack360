@@ -824,6 +824,7 @@ model Property {
   jobs               Job[]
   estimates          Estimate[]
   activities         Activity[]
+  takeoffs           Takeoff[]
   createdAt          DateTime    @default(now())
   updatedAt          DateTime    @updatedAt
 }
@@ -857,6 +858,7 @@ model Lead {
   quotes            Quote[]
   activities        Activity[]
   estimateFollowUps EstimateFollowUp[]
+  takeoffs          Takeoff[]
   createdAt         DateTime    @default(now())
   updatedAt         DateTime    @updatedAt
 
@@ -899,6 +901,7 @@ model Quote {
   jobs              Job[]
   financingRecords  Financing[]
   activities        Activity[]
+  takeoffs          Takeoff[]
   createdAt         DateTime     @default(now())
   updatedAt         DateTime     @updatedAt
 }
@@ -1094,6 +1097,7 @@ model Job {
   estimateConversion EstimateConversion?
   scopeItems ScopeItem[]
   milestoneInvoiceDrafts MilestoneInvoiceDraft[]
+  takeoffs Takeoff[]
 
   id               String      @id @default(cuid())
   organizationId   String
@@ -2702,4 +2706,170 @@ model MilestoneInvoiceDraft {
   @@unique([organizationId, requestId])
   @@unique([estimateSnapshotId, milestoneKey])
   @@index([jobId, createdAt])
+}
+
+// ─── Takeoff & Estimating ────────────────────────────────────────────────────
+// A takeoff is the measured evidence behind an estimate: room dimensions become surfaces,
+// surfaces become orderable quantities, and selected standard scope items resolve against
+// those quantities. Lines record whether a number is a measured fact, a derived metric or a
+// human entry, so an estimate can always be traced back to its basis.
+
+enum TakeoffStatus {
+  DRAFT
+  IN_REVIEW
+  READY_FOR_ESTIMATE
+  APPLIED
+  ARCHIVED
+}
+
+enum TakeoffAreaMode {
+  AREA
+  LINEAR
+  UNMEASURED
+}
+
+enum TakeoffSource {
+  ENGINE
+  MANUAL
+  AI
+}
+
+enum TakeoffResolution {
+  RESOLVED
+  UNRESOLVED
+  MANUAL
+}
+
+enum TakeoffProposalStatus {
+  DRAFT
+  ACCEPTED
+  PARTIALLY_ACCEPTED
+  REJECTED
+}
+
+model Takeoff {
+  id             String         @id @default(cuid())
+  organizationId String
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  status         TakeoffStatus  @default(DRAFT)
+  quoteId        String?
+  propertyId     String?
+  leadId         String?
+  jobId          String?
+  walkthroughNotes String?     @db.Text
+  /// Raw field notes, transcription or narrative the proposal was drafted from.
+  sourceNotes    String?        @db.Text
+  defaultWallHeightIn Int       @default(96)
+  preparedById   String?
+  quote          Quote?         @relation(fields: [quoteId], references: [id])
+  property       Property?      @relation(fields: [propertyId], references: [id])
+  lead           Lead?          @relation(fields: [leadId], references: [id])
+  job            Job?           @relation(fields: [jobId], references: [id])
+  areas          TakeoffArea[]
+  counts         TakeoffCount[]
+  scopeItems     TakeoffScopeItem[]
+  proposals      TakeoffProposal[]
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([organizationId, createdAt])
+  @@index([quoteId])
+  @@index([propertyId])
+}
+
+model TakeoffArea {
+  id        String           @id @default(cuid())
+  takeoffId String
+  takeoff   Takeoff          @relation(fields: [takeoffId], references: [id], onDelete: Cascade)
+  name      String
+  roomType  String           @default("OTHER")
+  mode      TakeoffAreaMode  @default(UNMEASURED)
+  lengthIn  Int              @default(0)
+  widthIn   Int              @default(0)
+  heightIn  Int              @default(96)
+  /// AreaOpening[]: door, window and other openings deducted from the wall surfaces.
+  openings  Json             @default("[]")
+  included  Boolean          @default(true)
+  notes     String?          @db.Text
+  sortOrder Int              @default(0)
+  counts     TakeoffCount[] @relation("AreaCounts")
+  scopeItems TakeoffScopeItem[]
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  @@index([takeoffId, sortOrder])
+}
+
+/// A counted item recorded on site: outlets, doors, fixtures, appliances and the like.
+/// Counts are source facts, so they are stored rather than derived.
+model TakeoffCount {
+  id             String         @id @default(cuid())
+  takeoffId      String
+  takeoff        Takeoff        @relation(fields: [takeoffId], references: [id], onDelete: Cascade)
+  areaId         String?
+  area           TakeoffArea?   @relation("AreaCounts", fields: [areaId], references: [id], onDelete: Cascade)
+  key            String
+  label          String
+  category       String         @default("General")
+  unit           String
+  quantity       Decimal        @db.Decimal(14, 3)
+  /// MANUAL counts were recorded by a person; AI counts were accepted from a reviewed proposal.
+  source         TakeoffSource  @default(MANUAL)
+  basis          String?        @db.Text
+  sortOrder      Int            @default(0)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([takeoffId, areaId])
+  @@unique([takeoffId, key])
+}
+
+model TakeoffScopeItem {
+  id             String            @id @default(cuid())
+  takeoffId      String
+  takeoff        Takeoff           @relation(fields: [takeoffId], references: [id], onDelete: Cascade)
+  areaId         String?
+  area           TakeoffArea?      @relation(fields: [areaId], references: [id], onDelete: Cascade)
+  itemKey        String
+  label          String
+  phase          String
+  unit           String
+  quantity       Decimal?          @db.Decimal(14, 3)
+  quantityBasis  String?           @db.Text
+  resolution     TakeoffResolution @default(UNRESOLVED)
+  source         TakeoffSource     @default(MANUAL)
+  selected       Boolean           @default(true)
+  notes          String?           @db.Text
+  sortOrder      Int               @default(0)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@index([takeoffId, areaId])
+  @@unique([takeoffId, areaId, itemKey])
+}
+
+model TakeoffProposal {
+  id                 String                @id @default(cuid())
+  takeoffId          String
+  /// Retained as evidence: a takeoff that carries a proposal is archived, never deleted.
+  takeoff            Takeoff               @relation(fields: [takeoffId], references: [id], onDelete: Restrict)
+  status             TakeoffProposalStatus @default(DRAFT)
+  provider           String?
+  model              String?
+  workflowKey        String                @default("takeoff-proposal")
+  /// Digest of the exact source notes and prompt version, so a proposal cannot be replayed against different input.
+  promptDigest       String
+  payload            Json
+  summary            String?               @db.Text
+  missingInformation Json                  @default("[]")
+  areaCount          Int                   @default(0)
+  scopeCount         Int                   @default(0)
+  createdById        String?
+  reviewedById       String?
+  reviewedAt         DateTime?
+  createdAt          DateTime              @default(now())
+
+  @@index([takeoffId, createdAt])
+  @@index([takeoffId, promptDigest])
 }

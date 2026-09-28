@@ -23,7 +23,9 @@ async function main() {
   assert.equal(target.hostname, "127.0.0.1");
   assert.equal(target.pathname, "/flipside_restore_media_v2");
   const db = new PrismaClient({ datasources: { db: { url: cfg.DATABASE_URL } }, log: [] });
-  const origin = "http://localhost:3010";
+  // The origin is overridable so this can be pointed at a server started from an exported release
+  // commit, which is the only build whose behaviour it is entitled to claim.
+  const origin = process.env.SMOKE_ORIGIN ?? "http://localhost:3010";
   const suffix = randomUUID();
   const marker = `FOREIGN_EXPORT_${suffix}`;
   const unknownId = `unknown-export-${suffix}`;
