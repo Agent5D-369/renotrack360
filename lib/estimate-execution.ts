@@ -23,6 +23,22 @@ const STOP = new Set(["and", "the", "with", "both", "new", "full", "all", "from"
 const tokens = (text: string) => text.toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(word => word.length >= 4 && !STOP.has(word));
 const scopeLineRef = (scopeArea: string) => scopeArea.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
 
+/**
+ * How recognisable a work definition's own name is inside an estimate line.
+ *
+ * Two shared meaningful words is the threshold a line has to clear before the plan will adopt it. This
+ * is exported so the library can be measured against a real estimate's lines rather than assumed to
+ * fit them: a definition named in the company's own estimating vocabulary matches, and a definition
+ * named after the trade in general does not - which is the honest way round.
+ */
+export function definitionCoverScore(definitionName: string, lineText: string): number {
+  const lineTokens = new Set(tokens(lineText));
+  const nameTokens = new Set(tokens(definitionName));
+  let score = 0;
+  for (const token of nameTokens) if (lineTokens.has(token)) score += 1;
+  return score;
+}
+
 export type EstimateLinePlan = {
   lineId: string; scopeArea: string; lineItemName: string; amount: string;
   state: "READY" | "ALREADY_MAPPED" | "NO_WORK_DEFINITION" | "AMBIGUOUS_MATCH" | "NO_PRICING_SCENARIO" | "NO_ACCEPTED_SCOPE_DOCUMENT";
@@ -72,13 +88,9 @@ export async function estimateExecutionPlan(db: PrismaClient, jobId: string) {
     // both say "structural" and "framing" - which is exactly the kind of confident wrong answer this
     // whole function exists to avoid. A tie between two definitions is reported, never guessed.
     const lineText = `${line.scopeArea} ${line.lineItemName} ${line.clientFacingDescription ?? ""}`;
-    const lineTokens = new Set(tokens(lineText));
-    const scored = templates.map(template => {
-      const nameTokens = new Set(tokens(template.content.name));
-      let score = 0;
-      for (const token of nameTokens) if (lineTokens.has(token)) score += 1;
-      return { template, score };
-    }).sort((left, right) => right.score - left.score);
+    const scored = templates
+      .map(template => ({ template, score: definitionCoverScore(template.content.name, lineText) }))
+      .sort((left, right) => right.score - left.score);
     const best = scored[0], second = scored[1];
     const price = prices.find(snapshot => snapshot.sellingPrice.eq(amount));
 

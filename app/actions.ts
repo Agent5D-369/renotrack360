@@ -2246,13 +2246,14 @@ export async function testSmtpConnection(formData: FormData) {
   }
 }
 
-export async function adoptWorkItemPilot(formData: FormData) {
+/** Adopt any authored planning template from the work-item library, one immutable version at a time. */
+export async function adoptReviewedWorkItem(formData: FormData) {
   await requireStaff();
   const actor = await requireStaff();
   const { adoptWorkItem, WorkItemError } = await import("@/lib/work-item-version");
-  const { showerPilot, subfloorRepairPilot } = await import("@/lib/work-item-pilot");
+  const { workItemByTemplateCode } = await import("@/lib/work-items");
   if (formData.get("planningAcknowledged") !== "on") redirect("/service-templates/work-items?error=Review+the+planning+acknowledgment+first");
-  const template = [showerPilot, subfloorRepairPilot].find(candidate => candidate.templateCode === String(formData.get("templateCode") || showerPilot.templateCode));
+  const template = workItemByTemplateCode(String(formData.get("templateCode") || ""));
   if (!template) redirect("/service-templates/work-items?error=Unknown+planning+template");
   let id: string;
   try { id = (await adoptWorkItem(prisma, actor.id, template, String(formData.get("reviewedDigest") || ""))).id; }

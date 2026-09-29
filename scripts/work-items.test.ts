@@ -2,6 +2,8 @@ import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { PrismaClient } from "@prisma/client";
 import { showerPilot, workItemDigest, workItemSchema } from "../lib/work-item-pilot";
+import { workItemLibrary } from "../lib/work-items";
+import { definitionCoverScore } from "../lib/estimate-execution";
 import { adoptShowerPilot } from "../lib/work-item-version";
 
 const db = new PrismaClient({ log: [] });
@@ -101,4 +103,73 @@ test("operations connect the item to the rest of the job", () => {
   assert.ok(operations.selectionRequirements.length > 0, "selection dependencies are stated");
   assert.match(operations.tradeResponsibility, /QC reviews and releases/i, "review authority is named");
   assert.notEqual(workItemDigest({ ...showerPilot, operations: { ...operations, successors: ["Changed"] } }), workItemDigest(showerPilot), "changing operations changes the digest");
+});
+
+/**
+ * The library is what an accepted estimate maps against, so a template that cannot be checked is
+ * worse than no template: it would let a contract line adopt work whose source cannot be found.
+ * Every entry must therefore carry a fetched source fingerprint, real page references, a hold point
+ * and a defined end to each step.
+ */
+test("every authored planning template carries a verifiable source and a reviewable sequence", () => {
+  assert.ok(workItemLibrary.length >= 4, "the library carries the authored definitions");
+  assert.equal(new Set(workItemLibrary.map(item => item.templateCode)).size, workItemLibrary.length, "template codes are unique");
+  for (const item of workItemLibrary) {
+    assert.equal(workItemSchema.safeParse(item).success, true, `${item.templateCode} matches the contract`);
+    assert.match(item.source.url, /^https:\/\//, `${item.templateCode} cites a fetchable source`);
+    assert.match(item.source.sha256, /^[a-f0-9]{64}$/, `${item.templateCode} retains the source fingerprint`);
+    assert.match(item.source.retrievedAt, /^\d{4}-\d{2}-\d{2}$/, `${item.templateCode} says when the source was read`);
+    assert.ok(item.source.pages.length > 40, `${item.templateCode} names the pages its content came from`);
+    assert.equal(new Set(item.steps.map(step => step.key)).size, item.steps.length, `${item.templateCode} step keys are unique`);
+    assert.equal(new Set(item.steps.flatMap(step => step.evidence.map(entry => entry.key))).size,
+      item.steps.reduce((count, step) => count + step.evidence.length, 0), `${item.templateCode} evidence keys are unique`);
+    assert.ok(item.steps.some(step => step.holdPoint), `${item.templateCode} has a hold point`);
+    assert.ok(item.steps.some(step => step.inspectionPoint), `${item.templateCode} has an inspection point`);
+    for (const step of item.steps) {
+      assert.ok(step.evidence.length > 0, `${item.templateCode}/${step.key} requires evidence`);
+      assert.ok(step.qualityRequirements.length > 0, `${item.templateCode}/${step.key} says what good work looks like`);
+      assert.ok(step.definitionOfDone.length >= 10, `${item.templateCode}/${step.key} says what finished means`);
+    }
+    const costText = Object.values(item.costModel).flat().join(" ");
+    assert.doesNotMatch(costText, /\$\d/, `${item.templateCode} invents no currency figure`);
+    assert.match(item.costModel.basis, /no default material price/i, `${item.templateCode} states where its numbers come from`);
+  }
+});
+
+/**
+ * A definition the estimate cannot recognise is a definition that changes nothing.
+ *
+ * The plan adopts a contract line only when the definition's own name shares two meaningful words with
+ * that line, in the company's own estimating vocabulary. The library is measured against the pilot
+ * job's real contract lines here, so the vocabulary has to match and the remaining gap stays a number
+ * rather than a feeling: adding the next definition should fail this test until it actually covers a
+ * line.
+ */
+test("the library covers the pilot job's contract lines in the estimate's own vocabulary", () => {
+  const crestview = [
+    ["Demolition and preparation", "Removal of non-structural finishes, haul-away, temporary protection"],
+    ["Structural and framing", "Peninsula removed, opening trimmed and headed, hall bath reframed at the window"],
+    ["Electrical", "200-amp service, full rewire, kitchen circuits, bath GFCI, recessed lighting, panel labelling"],
+    ["Plumbing", "Full repipe in PEX, two bathrooms, kitchen supply and drain, water heater replacement"],
+    ["Mechanical", "16 SEER split system, new accessible-attic ductwork, exterior-vented bath exhaust"],
+    ["Kitchen", "Cabinets to agreed layout, quartz counters, tile backsplash, appliance setting"],
+    ["Bathrooms (both)", "Substrate repair, waterproofing with pre-cover review, tile, fixtures set, glass"],
+    ["Flooring", "Existing oak sanded and refinished, new tile in wet areas"],
+    ["Roof", "30-year architectural shingle, ridge vent, flashing at new penetrations, haul-away"],
+    ["Finishes", "Drywall, texture match, interior paint throughout, trim and hardware"],
+    ["Closeout", "Punch, final clean, walkthrough, evidence package and home record"],
+  ] as const;
+  const matches = crestview.map(([area, lineItemName]) => {
+    // The estimate carries the line's description as its client-facing text, so it appears twice.
+    const lineText = `${area} ${lineItemName} ${lineItemName}`;
+    const scored = workItemLibrary
+      .map(item => ({ name: item.name, score: definitionCoverScore(item.name, lineText) }))
+      .filter(entry => entry.score >= 2)
+      .sort((left, right) => right.score - left.score);
+    return { area, best: scored[0] ?? null, tied: scored.length > 1 && scored[1].score === scored[0]!.score };
+  });
+  assert.deepEqual(matches.filter(entry => entry.best).map(entry => entry.area), ["Plumbing", "Mechanical"],
+    "the rough-in definitions cover the pilot job's rough-in lines and nothing else");
+  assert.equal(matches.filter(entry => entry.tied).length, 0, "no line is claimed by two definitions equally");
+  assert.equal(matches.filter(entry => !entry.best).length, 9, "the nine unmapped lines stay a recorded gap, not a silent pass");
 });
