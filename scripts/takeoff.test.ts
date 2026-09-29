@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {computeAreaMeasures} from '../lib/takeoff/measure';
 import {buildTakeoffRollup} from '../lib/takeoff/rollup';
 import {flooringWastePercent, TAKEOFF_FACTORS} from '../lib/takeoff/factors';
@@ -108,4 +110,26 @@ test('scope resolves to the measured quantity, and refuses to invent one it does
   assert.equal(scopeItemByKey('wh.nothing'), null);
   assert.equal(standardCountByKey('count.nothing'), null);
   assert.equal(standardCountByKey('count.outlets')!.label, 'Outlets');
+});
+
+/**
+ * The one takeoff rule that lives in the database rather than in this file.
+ *
+ * Accepting a proposal upserts a counted item by (takeoffId, key). The schema declares that
+ * uniqueness, but the first migration shipped a plain index instead, so the first time the accept
+ * action was reachable from the app it failed with "no unique or exclusion constraint matching the
+ * ON CONFLICT specification" - which this suite, being pure, could not see. It can see it now: the
+ * schema and the migrations must agree, and the corrective migration must not be dropped.
+ */
+test('the uniqueness the engine upserts against is declared in the schema and applied by a migration', () => {
+  const schema = readFileSync('prisma/schema.prisma', 'utf8');
+  const countModel = /model TakeoffCount \{[\s\S]*?\n\}/.exec(schema)?.[0] ?? '';
+  assert.match(countModel, /@@unique\(\[takeoffId, key\]\)/, 'TakeoffCount must declare the (takeoffId, key) uniqueness the accept action relies on');
+
+  const migrations = readdirSync('prisma/migrations', { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+  const sql = migrations.map((name) => readFileSync(join('prisma/migrations', name, 'migration.sql'), 'utf8')).join('\n');
+  assert.match(sql, /CREATE UNIQUE INDEX "TakeoffCount_takeoffId_key_key"/, 'a migration must create the unique index the schema describes');
+  assert.match(sql, /DROP INDEX IF EXISTS "TakeoffCount_takeoffId_key_idx"/, 'the corrective migration must replace the non-unique index it shipped first');
 });
