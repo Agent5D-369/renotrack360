@@ -9,7 +9,14 @@ export function prisma(args, url) {
   const result = spawnSync(process.execPath, ['node_modules/prisma/build/index.js', ...args], {
     env: { ...process.env, DATABASE_URL: url }, encoding: 'utf8', timeout: 120000,
   });
-  if (result.status !== 0) throw new Error(`Prisma ${args.slice(0, 2).join(' ')} failed (exit ${result.status}); target was not changed by this wrapper beyond that command.`);
+  if (result.status !== 0) {
+    // Carry the tail of the CLI output into the error. Without it a failure here reads only as "exit 1",
+    // which is what made a transient connection race look like a broken suite.
+    const detail = `${result.stdout ?? ''}${result.stderr ?? ''}`
+      .replace(/postgres(?:ql)?:\/\/\S+/g, '[redacted]')
+      .split('\n').map(line => line.trim()).filter(Boolean).slice(-6).join(' | ');
+    throw new Error(`Prisma ${args.slice(0, 2).join(' ')} failed (exit ${result.status}); target was not changed by this wrapper beyond that command.${detail ? ` Output: ${detail}` : ''}`);
+  }
   return result.stdout;
 }
 

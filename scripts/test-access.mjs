@@ -21,14 +21,26 @@ try {
     env: { ...process.env, POSTGRES_PASSWORD: password, POSTGRES_DB: database },
   });
   started = true;
-  for (let i = 0; i < 40; i++) {
-    if (spawnSync('docker', ['exec', name, 'pg_isready', '-U', 'postgres'], { stdio: 'ignore' }).status === 0) break;
-    if (i === 39) throw new Error('Disposable access database did not become ready.');
+  // `pg_isready` answers as soon as the postmaster is listening, which is still a moment before the
+  // database accepts a query. Requiring a real query closes the window that made back-to-back suite
+  // runs fail at `migrate deploy` roughly once per battery.
+  for (let i = 0; i < 60; i++) {
+    const ready = spawnSync('docker', ['exec', name, 'psql', '-U', 'postgres', '-d', database, '-tAc', 'select 1'], { stdio: 'ignore' }).status === 0;
+    if (ready) break;
+    if (i === 59) throw new Error('Disposable access database did not accept a query in time.');
     await setTimeout(500);
   }
   const port = docker(['port', name, '5432']).split(':').pop();
   const url = `postgresql://postgres:${password}@127.0.0.1:${port}/${database}`;
-  prisma(['migrate', 'deploy'], url);
+  // `migrate deploy` is idempotent, so a transient connection failure is retried rather than reported
+  // as a red suite. A real failure still surfaces on the last attempt, with the CLI output attached.
+  for (let attempt = 1; ; attempt++) {
+    try { prisma(['migrate', 'deploy'], url); break; }
+    catch (error) {
+      if (attempt >= 4) throw error;
+      await setTimeout(1500 * attempt);
+    }
+  }
   const result = spawnSync(process.execPath, ['node_modules/tsx/dist/cli.mjs', '--test', `scripts/${suite}.test.ts`], {
     stdio: 'inherit', env: { ...process.env, NODE_ENV: 'test', DATABASE_URL: url },
   });
