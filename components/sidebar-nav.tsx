@@ -16,6 +16,7 @@ import {
   MapPin,
   Palette,
   Receipt,
+  Ruler,
   Settings2,
   Sun,
   TrendingDown,
@@ -49,6 +50,7 @@ const navGroups: Array<{ title: string; defaultOpen: boolean; items: NavItem[] }
     defaultOpen: true,
     items: [
       ["New Estimate", "/quotes/field-wizard", Zap],
+      ["Takeoffs & Measuring", "/takeoff", Ruler],
       ["Estimates", "/estimates", FileCheck],
       ["Cost Intelligence", "/cost-intelligence", TrendingUp],
       ["Scout", "/scout", Compass],

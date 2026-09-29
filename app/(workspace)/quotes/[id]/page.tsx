@@ -1,6 +1,6 @@
 import { requireStaffPage } from "@/lib/staff-access";
 import Link from "next/link";
-import { addCatalogItemToQuote, convertQuoteToJob, createEstimateFromQuote, createQuoteLineItem, createConsultationDepositInvoice } from "@/app/actions";
+import { addCatalogItemToQuote, convertQuoteToJob, createEstimateFromQuote, createQuoteLineItem, createConsultationDepositInvoice, startTakeoffFromQuote } from "@/app/actions";
 import { EntityForm } from "@/components/entity-form";
 import { EstimateAiReview } from "@/components/estimate-ai-review";
 import { PageHeader } from "@/components/page-header";
@@ -9,18 +9,19 @@ import { Button, Panel } from "@/components/ui";
 import { money } from "@/lib/format";
 import { options } from "@/lib/form-options";
 import { prisma } from "@/lib/prisma";
-import { costCatalogItemInOrganization, quoteInOrganization } from "@/lib/company-scope";
+import { costCatalogItemInOrganization, quoteInOrganization, takeoffInOrganization } from "@/lib/company-scope";
 import { notFound } from "next/navigation";
 
 export default async function QuoteDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const actor = await requireStaffPage();
   const { id } = await params;
-  const [quote, catalog] = await Promise.all([
+  const [quote, catalog, takeoff] = await Promise.all([
     prisma.quote.findFirst({
       where: quoteInOrganization(actor.organizationId, { id }),
       include: { clientProfile: true, property: true, lead: true, lineItems: { orderBy: { sortOrder: "asc" } } }
     }),
-    prisma.costCatalogItem.findMany({ where: costCatalogItemInOrganization(actor.organizationId, { active: true }), orderBy: [{ category: "asc" }, { serviceName: "asc" }] })
+    prisma.costCatalogItem.findMany({ where: costCatalogItemInOrganization(actor.organizationId, { active: true }), orderBy: [{ category: "asc" }, { serviceName: "asc" }] }),
+    prisma.takeoff.findFirst({ where: takeoffInOrganization(actor.organizationId, { quoteId: id }), orderBy: { createdAt: "desc" }, select: { id: true, name: true } })
   ]);
   if (!quote) notFound();
 
@@ -106,6 +107,9 @@ export default async function QuoteDetailPage({ params }: { params: Promise<{ id
             <h3 className="font-bold">Actions</h3>
             <div className="mt-4 grid gap-2">
               <Link href={`/api/pdf/estimate/${quote.id}`} className="rounded-md border border-border px-4 py-2 text-center text-sm font-semibold hover:bg-muted">Generate estimate PDF</Link>
+              {takeoff
+                ? <Link href={`/takeoff/${takeoff.id}`} className="rounded-md border border-border px-4 py-2 text-center text-sm font-semibold hover:bg-muted">Open takeoff &amp; measuring</Link>
+                : <form action={startTakeoffFromQuote.bind(null, quote.id)}><Button variant="secondary" className="w-full">Start takeoff &amp; measuring</Button></form>}
               <form action={createEstimateFromQuote.bind(null, quote.id)}><Button className="w-full">Create tracked estimate</Button></form>
               <form action={convertQuoteToJob.bind(null, quote.id)}><Button variant="secondary" className="w-full">Convert to job</Button></form>
               {quote.paidSiteVisit && Number(quote.consultationFee ?? 0) > 0 && (

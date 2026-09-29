@@ -2455,3 +2455,111 @@ export async function convertReviewedEstimate(estimateId: string) {
   catch (error) { if (error instanceof FinancialRecordError) redirect(`/estimates/${estimateId}/acceptance?error=` + encodeURIComponent(error.message)); throw error; }
   revalidatePath("/jobs"); revalidatePath("/estimates"); redirect(`/jobs/${id}/financial-review?flash=Accepted+proposal+linked.+Review+documents+and+receipts+before+execution`);
 }
+
+// ─── Takeoff: measurements become orderable quantities ────────────────────────
+
+/**
+ * Open a takeoff for a quote.
+ *
+ * The takeoff is opened once per quote so the standard count sheet and the standard scope are
+ * seeded from the library rather than typed from memory. Nothing here invents a quantity: every
+ * figure still has to come from a measurement, a count or a reviewed proposal.
+ */
+export async function startTakeoffFromQuote(quoteId: string) {
+  const actor = await requireStaff();
+  const { quoteInOrganization } = await import("@/lib/company-scope");
+  const { seedStandardCounts, syncStandardScope } = await import("@/lib/takeoff/service");
+  const quote = await prisma.quote.findFirst({
+    where: quoteInOrganization(actor.organizationId, { id: quoteId }),
+    select: { id: true, quoteName: true, propertyId: true, leadId: true },
+  });
+  if (!quote) redirect("/quotes?error=Quote+not+found");
+  const existing = await prisma.takeoff.findFirst({
+    where: { organizationId: actor.organizationId, quoteId: quote.id },
+    orderBy: { createdAt: "desc" },
+    select: { id: true },
+  });
+  if (existing) redirect(`/takeoff/${existing.id}`);
+  const takeoff = await prisma.$transaction(async (tx) => {
+    const created = await tx.takeoff.create({
+      data: {
+        organizationId: actor.organizationId,
+        name: `${quote.quoteName} takeoff`,
+        status: "DRAFT",
+        quoteId: quote.id,
+        propertyId: quote.propertyId,
+        leadId: quote.leadId,
+        preparedById: actor.id,
+      },
+      include: { areas: true, scopeItems: true },
+    });
+    await seedStandardCounts(tx, created.id);
+    await syncStandardScope(tx, created);
+    return created;
+  });
+  revalidatePath("/takeoff");
+  redirect(`/takeoff/${takeoff.id}?flash=Takeoff+opened.+Record+measurements+and+counts`);
+}
+
+/**
+ * Draft a proposal from walkthrough notes. The draft is retained as evidence and reaches the
+ * takeoff only if a person accepts it, which is a separate action below.
+ */
+export async function draftTakeoffProposalAction(takeoffId: string, formData: FormData) {
+  const actor = await requireStaff();
+  const { draftTakeoffProposal, TakeoffError } = await import("@/lib/takeoff/service");
+  const { AiRuntimeError } = await import("@/lib/ai");
+  try {
+    await draftTakeoffProposal(prisma, {
+      organizationId: actor.organizationId,
+      takeoffId,
+      actorId: actor.id,
+      notes: String(formData.get("notes") || ""),
+    });
+  } catch (error) {
+    if (error instanceof TakeoffError || error instanceof AiRuntimeError) redirect(`/takeoff/${takeoffId}?error=${encodeURIComponent(error.message)}`);
+    throw error;
+  }
+  revalidatePath(`/takeoff/${takeoffId}`);
+  redirect(`/takeoff/${takeoffId}?flash=Proposal+drafted+and+retained.+Review+it+before+accepting`);
+}
+
+/** Accept or reject a drafted proposal. Accepting is the only way a proposal reaches the takeoff. */
+export async function decideTakeoffProposalAction(takeoffId: string, proposalId: string, decision: "ACCEPT" | "REJECT") {
+  const actor = await requireStaff();
+  const { decideTakeoffProposal, TakeoffError } = await import("@/lib/takeoff/service");
+  try {
+    await decideTakeoffProposal(prisma, {
+      organizationId: actor.organizationId,
+      takeoffId,
+      proposalId,
+      actorId: actor.id,
+      decision,
+    });
+  } catch (error) {
+    if (error instanceof TakeoffError) redirect(`/takeoff/${takeoffId}?error=${encodeURIComponent(error.message)}`);
+    throw error;
+  }
+  revalidatePath(`/takeoff/${takeoffId}`);
+  revalidatePath("/takeoff");
+  redirect(`/takeoff/${takeoffId}?flash=${encodeURIComponent(decision === "ACCEPT" ? "Proposal accepted into the takeoff" : "Proposal rejected and retained as evidence")}`);
+}
+
+/**
+ * Send reviewed takeoff scope to the linked estimate. Only selected scope with a real quantity
+ * becomes a line, and each line records the basis of its quantity; nothing is priced from a guess.
+ */
+export async function applyTakeoffToQuoteAction(takeoffId: string) {
+  const actor = await requireStaff();
+  const { applyTakeoffToQuote, TakeoffError } = await import("@/lib/takeoff/service");
+  let result: Awaited<ReturnType<typeof applyTakeoffToQuote>>;
+  try {
+    result = await applyTakeoffToQuote(prisma, { organizationId: actor.organizationId, takeoffId, actorId: actor.id });
+  } catch (error) {
+    if (error instanceof TakeoffError) redirect(`/takeoff/${takeoffId}?error=${encodeURIComponent(error.message)}`);
+    throw error;
+  }
+  revalidatePath(`/takeoff/${takeoffId}`);
+  revalidatePath(`/quotes/${result.quoteId}`);
+  redirect(`/quotes/${result.quoteId}?flash=${encodeURIComponent(`Sent ${result.created} reviewed line${result.created === 1 ? "" : "s"} to the estimate${result.unpriced ? `; ${result.unpriced} need pricing` : ""}`)}`);
+}
