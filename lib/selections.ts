@@ -77,3 +77,137 @@ export async function selectionAllowances(db: PrismaClient, jobId: string) {
     overBy: categories.filter(category => Number(category.variance) > 0).reduce((sum, category) => sum + Number(category.variance), 0).toFixed(2),
     underBy: Math.abs(categories.filter(category => Number(category.variance) < 0).reduce((sum, category) => sum + Number(category.variance), 0)).toFixed(2) };
 }
+
+// ─── The client's half ────────────────────────────────────────────────────────
+
+export type ClientSelectionOption = {
+  id: string; optionName: string; tier: string; cost: string; vendor: string | null; productUrl: string | null;
+  imageUrl: string | null; pros: string | null; cons: string | null; recommended: boolean;
+  /** This choice's cost against the item's allowance, in the words the client is shown. */
+  variance: string; overAllowance: boolean;
+};
+
+export type ClientSelectionItem = {
+  id: string; category: string; itemName: string; roomArea: string | null;
+  allowance: string; leadTimeDays: number; requiredByDate: string | null; latestOrderDate: string | null;
+  decided: boolean; decision: string; chosen: string; variance: string; changeOrderNeeded: boolean;
+  /** True when the order date has passed and the item is still undecided - the reason to decide now. */
+  overdue: boolean;
+  options: ClientSelectionOption[];
+};
+
+export type ClientSelectionSheet = {
+  id: string; sheetName: string; roomArea: string | null; dueDate: string | null; status: string;
+  items: ClientSelectionItem[]; undecided: number;
+};
+
+/**
+ * What the client sees: every selection, its allowance, its options and what each choice does to the budget.
+ *
+ * The same arithmetic the office uses, shown to the person it affects - including the fact that choosing
+ * nothing has a deadline. Resolved by the portal token, which is the only credential a client has.
+ */
+export async function clientSelectionView(db: PrismaClient, token: string) {
+  const job = await db.job.findUnique({ where: { portalToken: token },
+    select: { id: true, jobName: true, organizationId: true, clientProfileId: true } });
+  if (!job) return null;
+  const sheets = await db.selectionSheet.findMany({
+    where: { jobId: job.id },
+    orderBy: { createdAt: "asc" },
+    include: { items: { orderBy: [{ category: "asc" }, { itemName: "asc" }], include: { options: { orderBy: { unitCost: "asc" } } } } },
+  });
+  const asOf = new Date();
+  const view = sheets.map((sheet) => {
+    const items: ClientSelectionItem[] = sheet.items.map((item) => {
+      const decided = DECIDED.includes(String(item.decisionStatus));
+      const latest = item.requiredByDate ? new Date(item.requiredByDate.getTime() - days(item.leadTimeDays + LEAD_TIME_BUFFER_DAYS)) : null;
+      return {
+        id: item.id, category: item.category, itemName: item.itemName, roomArea: item.roomArea,
+        allowance: item.allowanceAmount.toFixed(2), leadTimeDays: item.leadTimeDays,
+        requiredByDate: item.requiredByDate?.toISOString().slice(0, 10) ?? null,
+        latestOrderDate: latest?.toISOString().slice(0, 10) ?? null,
+        decided, decision: String(item.decisionStatus).toLowerCase().replaceAll("_", " "),
+        chosen: item.targetBudget.toFixed(2),
+        variance: item.targetBudget.minus(item.allowanceAmount).toFixed(2),
+        changeOrderNeeded: item.changeOrderNeeded,
+        overdue: !decided && latest !== null && asOf > latest,
+        options: item.options.map((option) => {
+          const variance = option.unitCost.minus(item.allowanceAmount);
+          return {
+            id: option.id, optionName: option.optionName, tier: String(option.tier), cost: option.unitCost.toFixed(2),
+            vendor: option.vendor, productUrl: option.productUrl, imageUrl: option.imageUrl,
+            pros: option.pros, cons: option.cons, recommended: option.contractorRecommendation,
+            variance: variance.toFixed(2), overAllowance: variance.gt(0),
+          };
+        }),
+      };
+    });
+    return { id: sheet.id, sheetName: sheet.sheetName, roomArea: sheet.roomArea,
+      dueDate: sheet.dueDate?.toISOString().slice(0, 10) ?? null, status: String(sheet.status),
+      items, undecided: items.filter((item) => !item.decided).length };
+  });
+  return { job: { id: job.id, jobName: job.jobName }, sheets: view };
+}
+
+export type ClientDecisionResult = {
+  status: "APPROVED" | "NEEDS_REVISION";
+  itemId: string; optionName: string | null; variance: string; changeOrderNeeded: boolean;
+};
+
+/**
+ * Record the client's own decision.
+ *
+ * Choosing an option writes the choice, its variance against the allowance and an approval naming who made
+ * it; going over the allowance raises the change-order trigger rather than hiding it. Asking for something
+ * else records the request against the job and leaves the item undecided, because a question is not a choice.
+ * The token is the whole credential, so the item is re-resolved through the job it belongs to before anything
+ * is written - and a second decision on the same item is refused rather than overwriting the first.
+ */
+export async function recordClientSelectionDecision(db: PrismaClient, options: {
+  token: string; selectionItemId: string; signerName: string; optionId?: string | null; customRequest?: string | null;
+}): Promise<ClientDecisionResult> {
+  const signerName = options.signerName.trim();
+  if (signerName.length < 2) throw new SelectionError("Enter the name of the person making this choice.");
+  const job = await db.job.findUnique({ where: { portalToken: options.token },
+    select: { id: true, organizationId: true, clientProfileId: true } });
+  if (!job) throw new SelectionError("That link is not valid for this project.");
+  const item = await db.selectionItem.findFirst({
+    where: { id: options.selectionItemId, selectionSheet: { jobId: job.id } },
+    include: { options: true, selectionSheet: { select: { jobId: true } } },
+  });
+  if (!item) throw new SelectionError("That selection is not part of this project.");
+  if (DECIDED.includes(String(item.decisionStatus))) throw new SelectionError("That selection has already been decided. Ask your contractor if you want to change it.");
+
+  const customRequest = (options.customRequest ?? "").trim();
+  if (!options.optionId) {
+    if (customRequest.length < 10) throw new SelectionError("Describe what you would like instead, in a sentence or two.");
+    await db.$transaction(async (tx) => {
+      await tx.activity.create({ data: { relatedJobId: job.id, relatedProfileId: job.clientProfileId,
+        activityType: "NOTE", subject: "Selection request (via portal)",
+        body: `${item.itemName} (${item.category}): ${customRequest}`, dueDate: new Date() } });
+      await tx.selectionItem.update({ where: { id: item.id }, data: { decisionStatus: "NEEDS_REVISION", notes: `Client request: ${customRequest}` } });
+      await tx.auditEvent.create({ data: { organizationId: job.organizationId, actorUserId: null,
+        action: "CLIENT_SELECTION_REQUESTED", entityType: "SelectionItem", entityId: item.id,
+        metadata: { signerName, request: customRequest } } });
+    });
+    return { status: "NEEDS_REVISION", itemId: item.id, optionName: null, variance: "0.00", changeOrderNeeded: false };
+  }
+
+  const option = item.options.find((candidate) => candidate.id === options.optionId);
+  if (!option) throw new SelectionError("That option is not offered for this selection.");
+  const variance = option.unitCost.minus(item.allowanceAmount);
+  const changeOrderNeeded = variance.gt(0);
+  await db.$transaction(async (tx) => {
+    await tx.selectionItem.update({ where: { id: item.id }, data: {
+      selectedOptionId: option.id, decisionStatus: "APPROVED", targetBudget: option.unitCost,
+      priceVariance: variance, changeOrderNeeded,
+      notes: `Client chose ${option.optionName}${changeOrderNeeded ? ` - ${variance.toFixed(2)} over the allowance, change order required` : ""}.` } });
+    await tx.clientApproval.create({ data: { selectionItemId: item.id, approvalType: "SELECTION",
+      status: "APPROVED", approvedAt: new Date(), signerName, notes: option.optionName } });
+    await tx.auditEvent.create({ data: { organizationId: job.organizationId, actorUserId: null,
+      action: "CLIENT_SELECTION_APPROVED", entityType: "SelectionItem", entityId: item.id,
+      metadata: { signerName, optionId: option.id, optionName: option.optionName,
+        cost: option.unitCost.toFixed(2), allowance: item.allowanceAmount.toFixed(2), variance: variance.toFixed(2), changeOrderNeeded } } });
+  });
+  return { status: "APPROVED", itemId: item.id, optionName: option.optionName, variance: variance.toFixed(2), changeOrderNeeded };
+}

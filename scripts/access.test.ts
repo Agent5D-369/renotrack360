@@ -140,6 +140,11 @@ test("every staff entrypoint checks authorization before its body", () => {
   const publicRoutes = new Set([
     "auth/[...nextauth]", "auth/forgot-password", "auth/reset-password", "approve/[token]", "approve/[token]/document",
     "review/[token]", "portal/[token]/request", "portal/[token]/reports/[id]", "stripe/webhook", "waitlist", "waitlist/stats",
+    // portal/[token]/selections is authorized by the portal token, the same way the request route above is:
+    // the token resolves the job, and the selection item is re-resolved through that job before anything is
+    // written, so one project's link cannot decide another's selection. The selections suite proves the
+    // refusal, including that no approval or activity row is created by a foreign or unknown token.
+    "portal/[token]/selections",
     "internal/reset-demo", "invite/accept",
     // Health is a readiness probe for the deploy platform and any uptime monitor. It answers only
     // status, database reachability and a timestamp, never customer data, and never writes.

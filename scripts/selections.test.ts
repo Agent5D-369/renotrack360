@@ -1,7 +1,7 @@
 import test, {before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {PrismaClient} from '@prisma/client';
-import {LEAD_TIME_BUFFER_DAYS, selectionAllowances, selectionRisk} from '../lib/selections';
+import {LEAD_TIME_BUFFER_DAYS, clientSelectionView, recordClientSelectionDecision, selectionAllowances, selectionRisk} from '../lib/selections';
 
 const db = new PrismaClient({log: []});
 const url = new URL(process.env.DATABASE_URL!);
@@ -26,6 +26,88 @@ async function fixture() {
   await add('Glass', 'Glass', '300', '310', 'NOT_STARTED', 21, '2026-09-25');
   return {job, sheet, tile};
 }
+
+/**
+ * The client's half. The judgement about deadlines and allowances was built for the office; these tests hold
+ * the same arithmetic to the person it actually affects, and hold the token to one job.
+ */
+async function clientFixture() {
+  const {job, sheet} = await fixture();
+  const token = `token-${job.id}`;
+  await db.job.update({where: {id: job.id}, data: {portalToken: token}});
+  const item = await db.selectionItem.create({data: {selectionSheetId: sheet.id, category: 'Tile', itemName: 'Hall bath tile',
+    allowanceAmount: '1000', targetBudget: '1000', leadTimeDays: 14, requiredByDate: new Date('2026-12-01T00:00:00Z'),
+    options: {create: [
+      {optionName: 'Standard tile', tier: 'GOOD', unitCost: '900'},
+      {optionName: 'Upgraded tile', tier: 'BEST', unitCost: '1300', contractorRecommendation: true},
+    ]}}});
+  return {job, sheet, token, item};
+}
+
+test('the client sees the allowance, the options and what each choice costs against it', async () => {
+  const {job, item, token} = await clientFixture();
+  const view = await clientSelectionView(db, token);
+  assert.equal(view?.job.id, job.id);
+  const seen = view!.sheets.flatMap(sheet => sheet.items).find(entry => entry.id === item.id)!;
+  assert.equal(seen.allowance, '1000.00');
+  assert.equal(seen.decided, false);
+  assert.deepEqual(seen.options.map(option => [option.optionName, option.cost, option.variance, option.overAllowance]),
+    [['Standard tile', '900.00', '-100.00', false], ['Upgraded tile', '1300.00', '300.00', true]]);
+  assert.equal(seen.options.find(option => option.recommended)!.optionName, 'Upgraded tile');
+  assert.equal(await clientSelectionView(db, 'not-a-real-token'), null);
+});
+
+test('a choice records the option, its variance, the signer and an audit event, and over-allowance raises the change-order trigger', async () => {
+  const {job, item, token} = await clientFixture();
+  const option = await db.selectionOption.findFirstOrThrow({where: {selectionItemId: item.id, optionName: 'Upgraded tile'}});
+  const result = await recordClientSelectionDecision(db, {token, selectionItemId: item.id, optionId: option.id, signerName: 'Dana Hollis'});
+  assert.equal(result.status, 'APPROVED');
+  assert.equal(result.variance, '300.00');
+  assert.equal(result.changeOrderNeeded, true);
+  const stored = await db.selectionItem.findUniqueOrThrow({where: {id: item.id}});
+  assert.equal(stored.selectedOptionId, option.id);
+  assert.equal(String(stored.decisionStatus), 'APPROVED');
+  assert.equal(stored.targetBudget.toFixed(2), '1300.00');
+  assert.equal(stored.priceVariance.toFixed(2), '300.00');
+  assert.equal(stored.changeOrderNeeded, true);
+  const approval = await db.clientApproval.findFirstOrThrow({where: {selectionItemId: item.id}});
+  assert.equal(approval.approvalType, 'SELECTION');
+  assert.equal(approval.signerName, 'Dana Hollis');
+  assert.equal(String(approval.status), 'APPROVED');
+  assert.ok(approval.approvedAt);
+  assert.equal(await db.auditEvent.count({where: {entityId: item.id, action: 'CLIENT_SELECTION_APPROVED', organizationId: job.organizationId}}), 1);
+});
+
+test('asking for something else records the question without deciding the item, and a decided item cannot be decided again', async () => {
+  const {job, item, token} = await clientFixture();
+  const requested = await recordClientSelectionDecision(db, {token, selectionItemId: item.id, signerName: 'Dana Hollis',
+    customRequest: 'Could we see a matte finish instead of gloss?'});
+  assert.equal(requested.status, 'NEEDS_REVISION');
+  const open = await db.selectionItem.findUniqueOrThrow({where: {id: item.id}});
+  assert.equal(String(open.decisionStatus), 'NEEDS_REVISION');
+  assert.equal(open.selectedOptionId, null);
+  const activity = await db.activity.findFirstOrThrow({where: {relatedJobId: job.id, subject: 'Selection request (via portal)'}});
+  assert.match(String(activity.body), /matte finish/);
+  assert.equal(await db.auditEvent.count({where: {entityId: item.id, action: 'CLIENT_SELECTION_REQUESTED'}}), 1);
+
+  await db.selectionItem.update({where: {id: item.id}, data: {decisionStatus: 'APPROVED'}});
+  await assert.rejects(() => recordClientSelectionDecision(db, {token, selectionItemId: item.id, signerName: 'Dana Hollis',
+    customRequest: 'One more question about the grout colour please.'}), /already been decided/);
+});
+
+test("a token cannot decide a selection belonging to another job, and an unknown token decides nothing", async () => {
+  const {job, token} = await clientFixture();
+  const other = await fixture();
+  const otherItem = await db.selectionItem.findFirstOrThrow({where: {selectionSheetId: other.sheet.id}});
+  const before = await db.clientApproval.count();
+  await assert.rejects(() => recordClientSelectionDecision(db, {token, selectionItemId: otherItem.id,
+    signerName: 'Someone Else', customRequest: 'Please change this to something cheaper.'}), /not part of this project/);
+  await assert.rejects(() => recordClientSelectionDecision(db, {token: 'made-up-token', selectionItemId: otherItem.id,
+    signerName: 'Someone Else', customRequest: 'Please change this to something cheaper.'}), /not valid/);
+  assert.equal(await db.clientApproval.count(), before);
+  assert.equal(await db.activity.count({where: {subject: 'Selection request (via portal)', relatedJobId: other.job.id}}), 0);
+  assert.ok(job.id);
+});
 
 test('a selection whose order date has passed is overdue, and the arithmetic says why', async () => {
   const f = await fixture();
