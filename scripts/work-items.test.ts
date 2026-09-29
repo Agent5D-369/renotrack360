@@ -168,8 +168,10 @@ test("the library covers the pilot job's contract lines in the estimate's own vo
       .sort((left, right) => right.score - left.score);
     return { area, best: scored[0] ?? null, tied: scored.length > 1 && scored[1].score === scored[0]!.score };
   });
-  assert.deepEqual(matches.filter(entry => entry.best).map(entry => entry.area), ["Plumbing", "Mechanical"],
-    "the rough-in definitions cover the pilot job's rough-in lines and nothing else");
+  assert.deepEqual(matches.filter(entry => entry.best).map(entry => entry.area),
+    ["Demolition and preparation", "Structural and framing", "Electrical", "Plumbing", "Mechanical", "Kitchen", "Flooring", "Roof", "Finishes", "Closeout"],
+    "every line the pilot job sells is claimed by the definition authored for it, except the one already mapped");
   assert.equal(matches.filter(entry => entry.tied).length, 0, "no line is claimed by two definitions equally");
-  assert.equal(matches.filter(entry => !entry.best).length, 9, "the nine unmapped lines stay a recorded gap, not a silent pass");
+  assert.deepEqual(matches.filter(entry => !entry.best).map(entry => entry.area), ["Bathrooms (both)"],
+    "the only line without a matching definition is the one that already has ordered work");
 });
