@@ -1,3 +1,4 @@
+import { materialReady, purchasingHold } from "./procurement";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { DEFAULT_ORG_ID } from "./constants";
 import { orderedReviewState, packageStatusSelect, scopeContentSchema } from "./work-package";
@@ -17,9 +18,9 @@ export class ReadinessError extends Error {}
 export type ReadinessState = "READY" | "BLOCKED" | "NOT_RECORDED";
 export type ReadinessItem = { key: string; title: string; state: ReadinessState; detail: string; sources: Array<{type: string; id: string; label: string}> };
 
-export async function jobReadiness(db: PrismaClient, jobId: string) {
+export async function jobReadiness(db: PrismaClient, jobId: string, organizationId: string = DEFAULT_ORG_ID) {
   const job = await db.job.findFirst({
-    where: { id: jobId, organizationId: DEFAULT_ORG_ID },
+    where: { id: jobId, organizationId },
     include: {
       financialBaseline: true, approvedQuote: { include: { lineItems: true } },
       scopeItems: { include: { workPackage: { select: { id: true, ...packageStatusSelect } } } },
@@ -73,12 +74,12 @@ export async function jobReadiness(db: PrismaClient, jobId: string) {
     sources: gating.map(item => ({type: "SELECTION", id: item.id, label: item.itemName})) });
 
   // 5. Procurement: anything ordered-but-not-on-site that the first work needs.
-  const waiting = selections.filter(item => /not ordered|ordered|in transit|delayed/i.test(item.procurementStatus ?? "") && !/installed|received|staged/i.test(item.procurementStatus ?? ""));
+  const waiting = selections.filter(item => !materialReady(item));
   items.push({ key: "procurement", title: "Materials and long-lead items",
     state: !selections.length ? "NOT_RECORDED" : waiting.length ? "BLOCKED" : "READY",
     detail: !selections.length ? "No selections or material records exist for this job."
-      : waiting.length ? `${waiting.length} selected item${waiting.length === 1 ? " is" : "s are"} not yet on site: ${waiting.map(item => `${item.itemName} (${(item.procurementStatus ?? "unknown").toLowerCase()})`).join(", ")}.`
-      : "Every selected item is recorded as received, staged or installed.",
+      : waiting.length ? `${waiting.length} selected item${waiting.length === 1 ? " is" : "s are"} not yet on site or awaiting clearance: ${waiting.map(item => `${item.itemName} (${purchasingHold(item) ?? (item.procurementStatus || "unknown")})`).join(", ")}.`
+      : "Every selected item is recorded as inspected, staged, installed or complete.",
     sources: selections.map(item => ({type: "SELECTION", id: item.id, label: item.itemName})) });
 
   // 6. The spine's own precondition: the first package's release step, which is what "site release" means.

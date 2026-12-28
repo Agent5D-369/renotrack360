@@ -95,3 +95,48 @@ test('a permit that is not approved blocks a start that money has already allowe
   assert.equal(decided.canStart, false, 'trades are still unrecorded, so the start is not proven');
   assert.deepEqual(decided.items.filter(entry => entry.state === 'NOT_RECORDED').map(entry => entry.key), ['trades']);
 });
+
+import { materialReady, recordMilestone } from "../lib/procurement";
+
+test("procurement retains evidence and blocks the start until inspection", async () => {
+  const { job } = await fixture();
+  const sheet = await db.selectionSheet.create({data: {jobId: job.id, sheetName: "Kitchen"}});
+  const item = await db.selectionItem.create({data: {selectionSheetId: sheet.id, category: "Tile", itemName: "Floor"}});
+  const where = {id: item.id};
+  const read = () => db.selectionItem.findUniqueOrThrow({where});
+  const state = async () => (await jobReadiness(db, job.id)).items.find(i => i.key === "procurement")!.state;
+  const advance = async (next: string, actor = "readiness-owner", ref = "PO 123") =>
+    recordMilestone(db, actor, item.id, (await read()).updatedAt.toISOString(), next, ref);
+  assert.equal(await advance("Price verified"), false);
+  await db.selectionItem.update({where, data: {decisionStatus: "APPROVED", changeOrderNeeded: true}});
+  assert.equal(await advance("Price verified"), false);
+  const approved = await db.selectionItem.update({where, data: {changeOrderNeeded: false}});
+  for (const procurementStatus of ["not received", "Received", "unknown", "partially installed", ""]) {
+    assert.equal(materialReady({...approved, procurementStatus}), false);
+  }
+  assert.equal(await advance("Ordered"), false);
+  assert.equal(await advance("Price verified", "unknown"), false);
+  assert.equal(await advance("Price verified", "readiness-owner", " "), false);
+  await db.organization.create({data: {id: "outside-org", name: "Outside"}});
+  const outside = await db.job.create({data: {organizationId: "outside-org", jobName: "Outside job"}});
+  const foreignSheet = await db.selectionSheet.create({data: {jobId: outside.id, sheetName: "Outside sheet"}});
+  const foreign = await db.selectionItem.create({data: {selectionSheetId: foreignSheet.id, category: "Tile", itemName: "Outside", decisionStatus: "APPROVED"}});
+  assert.equal(await recordMilestone(db, "readiness-owner", foreign.id, foreign.updatedAt.toISOString(), "Price verified", "Quote 123"), false);
+  await assert.rejects(jobReadiness(db, outside.id, org), /Job not found/);
+  const revision = approved.updatedAt.toISOString();
+  const submit = () => recordMilestone(db, "readiness-owner", item.id, revision, "Price verified", "Quote 123");
+  assert.deepEqual((await Promise.all([submit(), submit()])).sort(), [false, true]);
+  assert.equal(await recordMilestone(db, "readiness-owner", item.id, revision, "Ordered", "PO 123"), false);
+  for (const step of ["Ordered", "Vendor confirmed", "In transit", "Delivered", "Receiving issue", "Delivered"]) {
+    assert.equal(await advance(step), true);
+    assert.equal(await state(), "BLOCKED");
+  }
+  for (const step of ["Inspected", "Staged", "Installed", "Complete"]) {
+    assert.equal(await advance(step), true);
+    assert.equal(await state(), "READY");
+  }
+  const events = await db.auditEvent.findMany({where: {entityId: item.id}, orderBy: {createdAt: "asc"}});
+  assert.equal(events.length, 11);
+  assert.equal(events[0].actorUserId, "readiness-owner");
+  assert.equal((events[0].metadata as {evidence:string}).evidence, "Quote 123");
+});
