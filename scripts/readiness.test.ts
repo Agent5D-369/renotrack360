@@ -96,12 +96,12 @@ test('a permit that is not approved blocks a start that money has already allowe
   assert.deepEqual(decided.items.filter(entry => entry.state === 'NOT_RECORDED').map(entry => entry.key), ['trades']);
 });
 
-import { materialReady, recordMilestone } from "../lib/procurement";
+import { supplierHistory, materialReady, recordMilestone } from "../lib/procurement";
 
 test("procurement retains evidence and blocks the start until inspection", async () => {
   const { job } = await fixture();
   const sheet = await db.selectionSheet.create({data: {jobId: job.id, sheetName: "Kitchen"}});
-  const item = await db.selectionItem.create({data: {selectionSheetId: sheet.id, category: "Tile", itemName: "Floor"}});
+  const item = await db.selectionItem.create({data: {selectionSheetId: sheet.id, category: "Tile", itemName: "Floor", selectedVendor:"Test Tile"}});
   const where = {id: item.id};
   const read = () => db.selectionItem.findUniqueOrThrow({where});
   const state = async () => (await jobReadiness(db, job.id)).items.find(i => i.key === "procurement")!.state;
@@ -137,6 +137,17 @@ test("procurement retains evidence and blocks the start until inspection", async
   }
   const events = await db.auditEvent.findMany({where: {entityId: item.id}, orderBy: {createdAt: "asc"}});
   assert.equal(events.length, 11);
+  await db.selectionItem.update({where,data:{selectedVendor:"Changed supplier"}});
+  await db.vendorQuote.create({data:{organizationId:org,vendorName:"test  Tile",quotedAmount:"456",expiresAt:new Date("2020-01-01")}});
+  await db.vendorQuote.create({data:{organizationId:"outside-org",vendorName:"Outside",quotedAmount:"999"}});
+  const history = await supplierHistory(db,org);
+  assert.equal(history.rows.length,1);
+  const [supplier] = history.rows;
+  assert.equal(supplier.orders,1);
+  assert.equal(supplier.delivered,1);
+  assert.equal(supplier.issues,1);
+  assert.equal(supplier.quotes[0].expiry,"Expired");
+  assert.equal(supplier.quotes[0].quotedAmount.toFixed(2),"456.00");
   assert.equal(events[0].actorUserId, "readiness-owner");
   assert.equal((events[0].metadata as {evidence:string}).evidence, "Quote 123");
 });

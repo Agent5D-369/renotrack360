@@ -8,7 +8,7 @@ import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { nextMilestones, purchasingHold, recordMilestone, materialReady } from "@/lib/procurement";
+import { supplierHistory, nextMilestones, purchasingHold, recordMilestone, materialReady } from "@/lib/procurement";
 import { LEAD_TIME_BUFFER_DAYS } from "@/lib/selections";
 import { jobReadiness } from "@/lib/readiness";
 
@@ -53,6 +53,7 @@ export default async function SelectionsPage({ searchParams }: { searchParams: P
     include: { job: true, clientProfile: true, items: { include: { options: true, approvals: true } } },
     orderBy: { updatedAt: "desc" }
   });
+  const history = await supplierHistory(prisma, actor.organizationId);
   const allItems = sheets.flatMap((sheet) => sheet.items.map((item) => ({ ...item, sheet })));
   const overdue = allItems.filter((item) => item.requiredByDate && item.requiredByDate < new Date() && !["APPROVED", "ORDERED", "RECEIVED", "INSTALLED"].includes(item.decisionStatus)).length;
   const overAllowance = allItems.filter((item) => Number(item.priceVariance) > 0).length;
@@ -135,6 +136,19 @@ export default async function SelectionsPage({ searchParams }: { searchParams: P
             </form>}
           </article>;
         })}
+      </Panel>
+      <Panel className="mt-5 p-5">
+        <details>
+          <summary className="cursor-pointer text-lg font-bold">Supplier history across jobs ({history.rows.length})</summary>
+          <p className="mt-2 text-sm">Grouped by recorded supplier name. Counts cover distinct items and individual issue reports. Quote amounts may cover different scopes.</p>
+          {history.unattributed > 0 && <p>{history.unattributed} events without a recorded supplier.</p>}
+          {!history.rows.length && <p>No named quotes or purchasing records yet.</p>}
+          {history.rows.map(s => <article key={s.name} className="mt-3 border-t pt-3 text-sm">
+            <h3 className="font-bold">{s.name}</h3>
+            <p>{s.orders} items ordered · {s.delivered} delivered · {s.issues} receiving issues</p>
+            {s.quotes.map((q,i) => <p key={i}>Quoted {dateShort(q.quoteDate)} · {money(q.quotedAmount)} · {q.expiry} {q.expiresAt && dateShort(q.expiresAt)}</p>)}
+          </article>)}
+        </details>
       </Panel>
       <div className="mt-5 grid gap-5 xl:grid-cols-[1fr_380px]">
         <Panel className="p-5">
