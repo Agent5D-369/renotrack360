@@ -69,7 +69,7 @@ export default async function LeadsPage() {
         emptyActionHref="/leads/new"
         emptyActionLabel="Add first lead"
         columns={[
-          { header: "Lead", cell: (row) => <span className="font-semibold">{row.leadName}</span> },
+          { header: "Lead", cell: (row) => <div><span className="font-semibold">{row.leadName}</span>{row.source === "Flipside Austin website" && <details><summary className="cursor-pointer">Austin inquiry</summary><p className="whitespace-pre-wrap break-words">{row.notes}</p></details>}</div> },
           { header: "Stage", cell: (row) => <StatusPill value={row.status} /> },
           { header: "Owner", cell: (row) => row.owner?.name ?? row.owner?.email ?? <span className="text-muted-foreground">Unassigned</span> },
           { header: "Type", cell: (row) => row.leadType ?? <span className="text-muted-foreground">Not set</span> },

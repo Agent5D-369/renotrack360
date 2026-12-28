@@ -12,6 +12,27 @@ import { nextMilestones, purchasingHold, recordMilestone, materialReady } from "
 import { LEAD_TIME_BUFFER_DAYS } from "@/lib/selections";
 import { jobReadiness } from "@/lib/readiness";
 
+import { recordTrade } from "@/lib/trades";
+import { permitAction, permitSteps } from "@/lib/permits";
+
+async function updateReadiness(form: FormData) {
+  "use server";
+  const actor = await requireStaffPage();
+  const f = (key: string) => String(form.get(key) ?? "").trim();
+  const job = f("job");
+  const ok = f("trade") ? await recordTrade(prisma, actor.id, job, f("trade"), Number(f("revision")),
+    f("start"), f("digest"), f("decision") === "confirm", f("reference"))
+    : await permitAction(prisma, actor.id, job, { id: f("permit"), revision: f("revision"), next: f("next"),
+      name: f("name"), jurisdiction: f("jurisdiction"), evidence: f("reference"), number: f("number"), date: f("date") });
+  revalidatePath("/selections");
+  revalidatePath("/compliance");
+  redirect("/selections?" + new URLSearchParams({ job, saved: ok ? "1" : "0" }));
+}
+
+const controls = "mt-3 flex flex-wrap gap-2 border-t pt-3 text-sm [&_input]:rounded [&_input]:border [&_input]:p-2 [&_button]:font-bold [&_button]:underline";
+function Evidence() {
+  return <input aria-label="Evidence reference" name="reference" placeholder="Evidence reference" required minLength={3} maxLength={500}/>;
+}
 async function save(form: FormData) {
   "use server";
   const actor = await requireStaffPage();
@@ -61,6 +82,33 @@ export default async function SelectionsPage({ searchParams }: { searchParams: P
             <strong>{check.title} · {check.state.replaceAll("_", " ")}</strong>
             <p>{check.detail}</p>
           </div>)}
+          <h3 className="mt-6 font-bold">Installer availability · {report.job.startDate ?? "Set the job start first"}</h3>
+          <p className="text-sm">Record existing confirmations only. This does not authorize work.</p>
+          {report.trades.map(t => <form key={t.id} action={updateReadiness} className={controls}>
+            <p className="w-full">{t.title} · {t.area} · {t.installerName} · {t.confirmed ? "Confirmed" : "Pending"}</p>
+            {t.lastReference && <p className="w-full">Last record for {t.lastStart.slice(0,10)} · {t.lastReference}</p>}
+            <input type="hidden" name="job" value={report.job.id}/><input type="hidden" name="trade" value={t.id}/>
+            <input type="hidden" name="revision" value={t.revision}/><input type="hidden" name="start" value={t.start}/>
+            <input type="hidden" name="digest" value={t.digest}/>
+            {t.start && <><Evidence/><button name="decision" value={t.confirmed ? "withdraw" : "confirm"}>{t.confirmed ? "Withdraw confirmation" : "Record confirmation"}</button></>}
+          </form>)}
+          <h3 className="mt-6 font-bold">Permits and inspections</h3>
+          <p className="text-sm">Check structural and trade work, additions, historic and floodplain restrictions, HOA and right-of-way with the relevant authority. Record each determination separately.</p>
+          <form action={updateReadiness} className={controls}>
+            <input type="hidden" name="job" value={report.job.id}/>
+            <input name="name" placeholder="Permit or review" aria-label="Permit or review" required/>
+            <input name="jurisdiction" placeholder="Authority" aria-label="Authority" required/>
+            <Evidence/><button name="next" value="NEEDS_REVIEW">Add review</button>
+          </form>
+          {report.permits.map(p => <form key={p.id} action={updateReadiness} className={controls}>
+            <p className="w-full">{p.permitName} · {p.jurisdiction} · {p.permitNumber} · {p.status.replaceAll("_"," ")} {p.inspectionDate?.toISOString().slice(0,10)}</p>
+            <input type="hidden" name="job" value={report.job.id}/><input type="hidden" name="permit" value={p.id}/>
+            <input type="hidden" name="revision" value={p.updatedAt.toISOString()}/>
+            <select name="next" aria-label="Next status">{permitSteps[p.status].map(step => <option key={step} value={step}>{step.replaceAll("_"," ")}</option>)}</select>
+            {p.status === "SUBMITTED" && <input name="number" placeholder="Number for approval" aria-label="Permit number"/>}
+            {permitSteps[p.status].includes("INSPECTION_SCHEDULED") && <label>Inspection date <input type="date" name="date"/></label>}
+            <Evidence/><button>Record status</button>
+          </form>)}
         </>}
       </Panel>
       <Panel className="mt-5 p-5">

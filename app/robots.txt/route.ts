@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
-export function GET() {
-  return new NextResponse("User-agent: *\nDisallow: /\n", { headers: { "Content-Type": "text/plain", "Cache-Control": "public, max-age=3600" } });
+import { isFlipside, origin } from "@/lib/austin";
+export function GET(req: Request) {
+  const rules = isFlipside(req) ? "Allow: /$\nAllow: /brand/\nAllow: /_next/static/\nAllow: /sitemap.xml\nDisallow: /\nSitemap: " + origin + "/sitemap.xml" : "Disallow: /";
+  return new Response("User-agent: *\n" + rules + "\n", {headers: {"Content-Type":"text/plain", "Cache-Control":"public, max-age=300"}});
 }

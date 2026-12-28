@@ -27,7 +27,7 @@ async function fixture(options: {depositReceived?: number} = {}) {
   const price = await db.priceSnapshot.create({data: {organizationId: org, requestId: randomUUID(), inputDigest: 'b'.repeat(64), createdById: 'readiness-owner', name: 'Synthetic readiness price', policyVersion: 'synthetic', basis: 'Synthetic basis for the readiness fixture.', inputs: {}, directCost: '3600', riskAmount: '0', riskAdjustedDirectCost: '3600', targetMarginPercent: '40', sellingPrice: '6000', grossProfit: '2400'}});
   const file = await db.fileAsset.create({data: {organizationId: org, entityType: 'JOB', entityId: job.id, fileName: 'accepted-scope.pdf', mimeType: 'application/pdf', size: 10, url: '/api/files/synthetic', storageProvider: 'private-volume', storageKey: randomUUID(), sha256: 'c'.repeat(64), uploadedByUserId: 'readiness-owner'}});
   const phase = await db.renovationPhase.create({data: {jobId: job.id, phaseNumber: 1, phaseName: 'Site prep'}});
-  const scope = await db.scopeItem.create({data: {organizationId: org, jobId: job.id, requestId: randomUUID(), inputDigest: 'd'.repeat(64), sourceLineRef: 'bathrooms', sourceFileId: file.id, sourceSha256: file.sha256!, workItemVersionId: version.id, priceSnapshotId: price.id, amount: '6000', reviewedById: 'readiness-owner',
+  const scope = await db.scopeItem.create({data: {organizationId: org, jobId: job.id, requestId: randomUUID(), inputDigest: 'd'.repeat(64), sourceLineRef: "line-" + (await db.quoteLineItem.findFirstOrThrow({where:{quoteId:quote.id,scopeArea:"Bathrooms"}})).id, sourceFileId: file.id, sourceSha256: file.sha256!, workItemVersionId: version.id, priceSnapshotId: price.id, amount: '6000', reviewedById: 'readiness-owner',
     content: {title: 'Bathrooms work', area: 'Hall bath', quantity: '1', unit: 'each', inclusions: 'Synthetic inclusions recorded for the readiness fixture.', exclusions: 'Synthetic exclusions.', measurementNotes: 'Synthetic measurements recorded for the readiness fixture.', installerName: 'Crew', installerQualifications: 'Synthetic competence for the readiness fixture.', authorityRequirements: 'Synthetic authority requirement for the readiness fixture.'}}});
   const work = await db.workPackage.create({data: {scopeItemId: scope.id, phaseId: phase.id, createdById: 'readiness-owner', steps: {create: [
     {position: 0, templateKey: 'site-release', definition: {key: 'site-release', title: 'Confirm scope and responsible people', instructions: 'Synthetic instruction recorded for the readiness fixture.', holdPoint: true, condition: null,
@@ -58,11 +58,11 @@ test('readiness is proven from records, and an unrecorded item is never treated 
   const byKey = new Map(readiness.items.map(item => [item.key, item]));
   assert.equal(byKey.get('contract')!.state, 'BLOCKED', 'a documented deposit that has not been received blocks the start');
   assert.match(byKey.get('contract')!.detail, /2000\.00 and 0\.00 has been received/);
-  assert.equal(byKey.get('scope')!.state, 'READY', 'one agreed line is mapped, so approved scope exists');
+  assert.equal(byKey.get('scope')!.state, 'BLOCKED', 'partial mapping cannot clear the start');
   assert.match(byKey.get('scope')!.detail, /1 of 2 agreed contract lines/);
   assert.equal(byKey.get('permits')!.state, 'NOT_RECORDED', 'no permit record is reported as unrecorded, not as ready');
   assert.equal(byKey.get('trades')!.state, 'NOT_RECORDED');
-  assert.match(byKey.get('trades')!.detail, /reported rather than assumed/);
+  assert.match(byKey.get('trades')!.detail, /Confirm availability/);
   assert.equal(byKey.get('release')!.state, 'READY');
   assert.equal(readiness.canStart, false);
   assert.ok(readiness.score.percentReady < 100);
@@ -139,4 +139,64 @@ test("procurement retains evidence and blocks the start until inspection", async
   assert.equal(events.length, 11);
   assert.equal(events[0].actorUserId, "readiness-owner");
   assert.equal((events[0].metadata as {evidence:string}).evidence, "Quote 123");
+});
+
+import { recordTrade } from "../lib/trades";
+import { permitAction } from "../lib/permits";
+
+test("trade confirmation is scoped, race safe, revocable and date specific", async () => {
+  const {job} = await fixture();
+  const report = () => jobReadiness(db, job.id);
+  const [t] = (await report()).trades;
+  const save = (revision: number, confirm = true, id = job.id, actor = "readiness-owner") =>
+    recordTrade(db, actor, id, t.id, revision, t.start, t.digest, confirm, "Call log 172");
+  assert.equal(await save(0,true,"other"), false);
+  assert.equal(await save(0,true,job.id,"unknown"), false);
+  assert.deepEqual((await Promise.all([save(0),save(0)])).sort(), [false,true]);
+  assert.equal((await report()).items.find(i=>i.key==="trades")!.state,"READY");
+  assert.equal(await save(1,false),true);
+  assert.equal((await report()).trades[0].confirmed,false);
+  assert.equal(await save(2),true);
+  await db.job.update({where:{id:job.id},data:{startDate:new Date("2027-03-01")}});
+  assert.equal((await report()).trades[0].confirmed,false);
+  assert.equal(await save(3),false);
+  assert.equal(await db.auditEvent.count({where:{entityId:t.id,action:"TRADE_AVAILABILITY"}}),3);
+});
+
+test("permit review requires evidence, number and inspection date, with reinspection after failure", async () => {
+  const {job} = await fixture();
+  const read = () => db.permitRecord.findFirst({where:{jobId:job.id}});
+  const save = async (next:string, number="", date="", evidence="Authority record 123") => {
+    const p = await read();
+    return permitAction(db,"readiness-owner",job.id,{id:p?.id??"",revision:p?.updatedAt.toISOString()??"",
+      name:"Electrical",jurisdiction:"Austin",next,number,date,evidence});
+  };
+  assert.equal(await save("NEEDS_REVIEW","","",""),false);
+  for (const step of ["NEEDS_REVIEW","DRAFTING","SUBMITTED"]) assert.equal(await save(step),true);
+  assert.equal(await save("APPROVED"),false);
+  assert.equal(await save("APPROVED","A123"),true);
+  assert.equal(await save("INSPECTION_SCHEDULED"),false);
+  assert.equal(await save("INSPECTION_SCHEDULED","","2026-10-02"),true);
+  assert.equal(await save("FAILED"),true);
+  assert.equal(await save("PASSED"),false);
+  assert.equal((await jobReadiness(db,job.id)).items.find(i=>i.key==="permits")!.state,"BLOCKED");
+  assert.equal(await save("INSPECTION_SCHEDULED","","2026-10-05"),true);
+  assert.equal(await save("PASSED"),true);
+  assert.equal(await save("CLOSED"),true);
+  assert.equal(await db.auditEvent.count({where:{entityId:(await read())!.id}}),9);
+});
+
+import { captureInquiry } from "../lib/inquiry";
+test("website captures qualified owner contact once and rejects malformed or automated submissions", async () => {
+  const input = {name:"Test Owner", role:"Remote owner", project:"Whole-home renovation", phone:"",
+    email:"test@example.invalid", zip:"78703", budget:"$100,000 to $149,999", timing:"Within 90 days",
+    details:"Test home and kitchen", website:""};
+  const source = "Flipside Austin website";
+  assert.equal(await captureInquiry(db,{...input,website:"bot"},source),false);
+  assert.equal(await captureInquiry(db,{...input,zip:"invalid"},source),false);
+  for (let i=0;i<2;i++) assert.equal(await captureInquiry(db,input,source),true);
+  const rows = await db.lead.findMany({where:{source}});
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].organizationId,org);
+  assert.match(rows[0].notes!,/test@example.invalid/);
 });

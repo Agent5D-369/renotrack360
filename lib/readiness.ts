@@ -1,3 +1,4 @@
+import { tradeRoster } from "./trades";
 import { materialReady, purchasingHold } from "./procurement";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { DEFAULT_ORG_ID } from "./constants";
@@ -23,7 +24,7 @@ export async function jobReadiness(db: PrismaClient, jobId: string, organization
     where: { id: jobId, organizationId },
     include: {
       financialBaseline: true, approvedQuote: { include: { lineItems: true } },
-      scopeItems: { include: { workPackage: { select: { id: true, ...packageStatusSelect } } } },
+      scopeItems: { orderBy: { createdAt: "asc" }, include: { workPackage: { select: { id: true, ...packageStatusSelect } } } },
       permits: true, selectionSheets: { include: { items: true } },
       invoices: { include: { payments: true } },
     },
@@ -45,9 +46,18 @@ export async function jobReadiness(db: PrismaClient, jobId: string, organization
   // 2. The scope being built is the scope that was agreed and mapped.
   const lines = job.approvedQuote?.lineItems ?? [];
   // The scope content is validated before it is counted, so a malformed mapping cannot pass as mapped work.
-  const validScope = job.scopeItems.filter(item => scopeContentSchema.safeParse(item.content).success);
+  const areaKey = (area: string) => area.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+  const mapped = job.scopeItems.filter(item => item.workPackage && scopeContentSchema.safeParse(item.content).success);
+  const validScope = lines.flatMap(line => {
+    const key = areaKey(line.scopeArea);
+    const exact = mapped.find(item => item.sourceLineRef === ("line-" + line.id).toLowerCase());
+    const legacy = !key.startsWith("line-") && lines.filter(l => areaKey(l.scopeArea) === key).length === 1
+      ? mapped.find(item => item.sourceLineRef === key) : undefined;
+    const match = exact ?? legacy;
+    return match ? [match] : [];
+  });
   items.push({ key: "scope", title: "Approved scope is mapped to work",
-    state: !lines.length ? "NOT_RECORDED" : validScope.length ? "READY" : "BLOCKED",
+    state: !lines.length ? "NOT_RECORDED" : validScope.length === lines.length ? "READY" : "BLOCKED",
     detail: !lines.length ? "This job has no agreed contract lines to compare against."
       : validScope.length ? `${validScope.length} of ${lines.length} agreed contract lines have ordered work mapped against them.`
       : "No agreed contract line has ordered work mapped against it yet.",
@@ -89,24 +99,27 @@ export async function jobReadiness(db: PrismaClient, jobId: string, organization
   if (firstPackage) {
     const states = orderedReviewState(firstPackage.steps);
     const release = states[0];
-    releaseState = release.done ? "READY" : "BLOCKED";
-    releaseDetail = release.done ? "The first package's opening hold point has been reviewed and released."
+    releaseState = release?.done ? "READY" : "BLOCKED";
+    releaseDetail = release?.done ? "The first package's opening hold point has been reviewed and released."
       : "The first package's opening hold point has not been released, so the work it precedes cannot start.";
   }
   items.push({ key: "release", title: "The work has been released to start",
     state: releaseState, detail: releaseDetail,
     sources: firstPackage ? [{type: "WORK_PACKAGE", id: firstPackage.id, label: "first mapped package"}] : [] });
 
-  // 7. Critical trades. Named people are not modelled, so this is reported as unrecorded rather than assumed.
+  const trades = await tradeRoster(db, organizationId, jobId);
+  const pending = trades.filter(t => !t.confirmed);
   items.push({ key: "trades", title: "Critical trades confirmed",
-    state: "NOT_RECORDED", detail: "Named trade partners are not recorded against a job yet, so this cannot be judged from the record. It is reported rather than assumed.",
-    sources: [] });
-
+    state: !trades.length || !job.startDate || !trades.some(t => t.revision) ? "NOT_RECORDED" : pending.length ? "BLOCKED" : "READY",
+    detail: !trades.length ? "Map work to identify the installers." : !job.startDate ? "Set a planned start date."
+      : pending.length ? "Confirm availability for " + pending.map(t => t.installerName + " (" + t.title + ")").join(", ")
+      : "All mapped installers confirmed for the planned start.",
+    sources: trades.map(t => ({ type: "SCOPE_ITEM", id: t.id, label: t.installerName })) });
   const ready = items.filter(item => item.state === "READY").length;
   const blocked = items.filter(item => item.state === "BLOCKED").length;
   const unrecorded = items.filter(item => item.state === "NOT_RECORDED").length;
   return { job: {id: job.id, jobName: job.jobName, startDate: job.startDate?.toISOString().slice(0, 10) ?? null},
     score: {ready, blocked, unrecorded, total: items.length, percentReady: Math.round((ready / items.length) * 100)},
-    canStart: blocked === 0 && unrecorded === 0, items,
+    trades, permits: job.permits, canStart: blocked === 0 && unrecorded === 0, items,
     blockers: items.filter(item => item.state !== "READY").map(item => `${item.title}: ${item.detail}`) };
 }

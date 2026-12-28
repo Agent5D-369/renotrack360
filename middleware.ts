@@ -20,7 +20,7 @@ function apexRedirect(req: NextRequest): NextResponse | null {
 }
 
 // Combine apex redirect with NextAuth middleware
-export default withAuth(
+const workspace = withAuth(
   function middleware(req) {
     const redirect = apexRedirect(req);
     if (redirect) return redirect;
@@ -33,6 +33,18 @@ export default withAuth(
     }
   }
 );
+
+export default function route(req: NextRequest, event: import("next/server").NextFetchEvent) {
+  const path = req.nextUrl.pathname;
+  const host = req.headers.get("host")?.split(":")[0];
+  if (host === "www.flipsiderenovations.com" || host === "flipsiderenovations.com") {
+    if (path === "/") return NextResponse.rewrite(new URL("/austin" + req.nextUrl.search, req.url));
+    if (path === "/austin") return NextResponse.redirect("https://www.flipsiderenovations.com/", 308);
+    return new NextResponse("Not found", { status: 404 });
+  }
+  if (path === "/austin") return NextResponse.next();
+  return workspace(req as Parameters<typeof workspace>[0], event);
+}
 
 export const config = {
   matcher: [
