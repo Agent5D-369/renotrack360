@@ -52,7 +52,7 @@ export async function GET(req: Request) {
   if(data && new URL(req.url).searchParams.get("brief")==="1") return new Response(report(data),{headers:{...headers,"X-Austin-Brief":"1","X-Robots-Tag":"noindex"}});
   return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="/brand/flipside-original.png"><title>${page ? page[0]+" | Flipside Renovations" : title}</title><meta name="description" content="${page?.[1] ?? description}"><link rel="canonical" href="${origin}${page?slug:"/"}">
-<meta property="og:title" content="${page ? page[0]+" | Flipside Renovations" : title}"><meta property="og:description" content="${page?.[1] ?? description}"><meta property="og:url" content="${origin}${page?slug:"/"}"><meta property="og:image" content="${origin}/brand/austin-living.jpg">
+<meta property="og:title" content="${page ? page[0]+" | Flipside Renovations" : title}"><meta property="og:description" content="${page?.[1] ?? description}"><meta property="og:url" content="${origin}${page?slug:"/"}"><meta property="og:image" content="${origin}${slug==="/portfolio/austin-slab"?"/brand/work/slab-wide.webp":"/brand/austin-living.jpg"}">
 <script type="application/ld+json">${JSON.stringify(slug==="/about" ? {"@context":"https://schema.org","@type":"AboutPage",url:origin+"/about",name:"Meet Rick Broider",mainEntity:{...schema,foundingDate:"2017-01-17",founder:{"@type":"Person",name:"Rick Broider",jobTitle:"Owner and project lead"}}} : schema)}</script>
 <style>
 /* Hallmark · pre-emit critique: P5 H5 E4 S5 R4 V4 */

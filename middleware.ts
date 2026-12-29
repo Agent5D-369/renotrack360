@@ -38,7 +38,7 @@ export default function route(req: NextRequest, event: import("next/server").Nex
   const path = req.nextUrl.pathname;
   const host = req.headers.get("host")?.split(":")[0];
   if (host === "www.flipsiderenovations.com" || host === "flipsiderenovations.com") {
-    if (["/about","/portfolio","/portfolio/austin","/portfolio/new-port-richey","/privacy","/terms","/accessibility","/requests"].includes(path)) {
+    if (["/about","/portfolio","/portfolio/austin","/portfolio/austin-slab","/portfolio/new-port-richey","/privacy","/terms","/accessibility","/requests"].includes(path)) {
       const dest = new URL("/austin"+path,req.url);
 
       return NextResponse.rewrite(dest);

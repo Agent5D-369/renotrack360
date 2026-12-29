@@ -22,7 +22,7 @@ export const story: [string,string,string] = [
   <article class="evidence" id="austin-record"><div><small>Austin, Texas / 2019 to 2020</small>
   <h2>What went under the concrete?</h2>
   <p>On one Austin remodel, moving plumbing meant cutting into the slab. Before the concrete went back in, an engineer inspected the trenches and reinforcing steel. The November 22, 2019 inspection confirmed that the steel placement and construction methods met the approved drawings.</p>
-  <p>Flipside is listed on the building permit. The city also recorded separate electrical, plumbing and mechanical permits for the same home.</p></div>
+  <p>Flipside is listed on the building permit. The city also recorded separate electrical, plumbing and mechanical permits for the same home.</p><a href="/portfolio/austin-slab">See the work before the pour →</a></div>
   <div class="ledger"><small>One Austin remodel</small><h3>4 permits marked Final</h3>
   <dl><dt>Electrical</dt><dd>June 2, 2020</dd><dt>Building</dt><dd>June 9, 2020</dd><dt>Mechanical</dt><dd>June 9, 2020</dd><dt>Plumbing</dt><dd>June 9, 2020</dd></dl>
   <a href="${record}">Check City of Austin records ↗</a></div></article>

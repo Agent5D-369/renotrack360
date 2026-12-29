@@ -1,4 +1,13 @@
 export const workCss=`
+.slab-shots,.browse .slab-link:not([hidden]){display:grid;grid-template-columns:repeat(3,1fr);gap:2vw}
+.slab-shots img{height:auto;cursor:zoom-in}
+.slab-shots a{display:block}
+.slab-shots figcaption{margin-bottom:0}
+.slab-shots p{margin-top:6px}
+.browse .slab-link:not([hidden]){grid-column:1/-1;grid-template-columns:minmax(180px,300px) 1fr;align-items:center;border-block:1px solid var(--line);padding:26px 0}
+.browse .slab-link img{height:auto}
+@media(max-width:720px){.slab-shots,.browse .slab-link:not([hidden]){display:block}.slab-shots figure,.browse .slab-link img{max-width:360px;margin:0 auto 32px}}
+
 .reveal{position:relative;aspect-ratio:1.85;--cut:44%;background:#191919;overflow:hidden}
 .reveal img,.reveal input{position:absolute;inset:0;width:100%;height:100%;margin:0}
 .reveal img+img{clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
