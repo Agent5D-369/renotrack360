@@ -13,7 +13,7 @@ export const story: [string,string,string] = [
   "Meet Rick Broider",
   "Rick owns Flipside Renovations and leads the work in Austin, from the first walkthrough to the final punch list.",
   `<div class="bio">
-  <figure><img src="/brand/work/5967.webp" alt="Framing exposed below the kitchen opening"><figcaption>New Port Richey / December 2017</figcaption></figure>
+  <figure><img fetchpriority="high" src="/brand/rick-broider.webp" alt="Rick Broider in his Flipside shirt during the finished home walkthrough"><figcaption>Rick Broider / New Port Richey / February 2018</figcaption></figure>
   <div><small>Veteran-owned / Austin, Texas</small><h2>From Florida to Austin</h2>
   <p>Rick started Flipside in Florida in January 2017. By that December, he was documenting a New Port Richey house with a kitchen cut off from the living room. You can follow that wall from the first walkthrough to the finished counter below.</p><p>Rick formerly held a Florida Certified Residential Contractor credential. Today he plans Austin renovations, coordinates the trades and handles selected field work himself.</p>
   <p>For a family managing a house from another state, the most important photo may be the one taken just before a wall closes. That’s when you can still see the framing, ask about a change and decide what happens next.</p>
@@ -37,7 +37,7 @@ export const intro = `<section class="dark founder"><div><small>Veteran-owned / 
 
 export const storyCss = `
 .bio,.evidence,.founder,.stages{display:grid;grid-template-columns:1fr 1fr;gap:5vw;align-items:center}
-.bio img{aspect-ratio:1.12;object-position:25% center}
+.bio img{aspect-ratio:1.12;object-position:14% top}
 .bio a,.evidence a,.founder a{font-weight:bold}
 .founder a,.ledger small{color:var(--yellow)}
 .founder p,.ledger h3,.stages p{margin-top:0}
