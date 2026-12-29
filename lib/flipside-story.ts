@@ -27,7 +27,7 @@ export const story: [string,string,string] = [
   <dl><dt>Electrical</dt><dd>June 2, 2020</dd><dt>Building</dt><dd>June 9, 2020</dd><dt>Mechanical</dt><dd>June 9, 2020</dd><dt>Plumbing</dt><dd>June 9, 2020</dd></dl>
   <a href="${record}">Check City of Austin records ↗</a></div></article>
   <article id="field-notes"><small>New Port Richey, Florida / 2017 to 2018</small><h2>One wall, four stages</h2>
-  <p>Follow the same kitchen opening over 65 days between photos. These dates come from the original files and cover only the interval shown.</p>
+  <p>On December 14, Flipside proposed cutting an opening between the kitchen and living room for a granite counter up to five feet long. The proposal included an estimated three extra days for the change.</p><p><strong>Eight days later,</strong> the framing was visible in the December 22 photo. The four original photo dates below span 65 days, from the solid wall to the finished counter. The project start and handover dates can differ from the photo dates.</p>
   <div class="stages">${stages.map(([date,id,caption])=>`<figure><a class="enlarge" href="/brand/work/${id}.webp"><img loading="lazy" src="/brand/work/${id}.webp" alt="${caption}"></a><figcaption>${date}</figcaption><p>${caption}</p></figure>`).join("")}</div>
   <div class="worklinks"><a href="/portfolio/new-port-richey">See 25 photos and 3 short films →</a><a href="/portfolio/austin">Explore Austin interiors →</a></div></article>
   <article class="story"><h2>Planning from out of town?</h2><p>Start with the property ZIP, who can let us in and the decision you need to make first. If you’re settling an estate, tell us who needs to see the walkthrough.</p><a class="btn" href="/#plan">Plan my Austin renovation</a></article>`
