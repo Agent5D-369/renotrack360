@@ -32,10 +32,14 @@ export const story: [string,string,string] = [
   <div class="worklinks"><a href="/portfolio/new-port-richey">See 25 photos and 3 short films →</a><a href="/portfolio/austin">Explore Austin interiors →</a></div></article>
   <article class="story" id="client-feedback" aria-labelledby="feedback-title">
   <small>Client correspondence / Shared anonymously</small>
-  <h2 id="feedback-title">While the work was underway</h2>
+  <h2 id="feedback-title">In our clients’ words</h2>
   <div class="owner-stories client-voices">
+    <figure><blockquote>“The work on the side patio roof was amazing!”</blockquote>
+    <figcaption>Patio roof · September 2017<br>Client email</figcaption></figure>
     <figure><blockquote>“We are very happy with the work so far, and thank you so much for being such a pleasure to work with as well.”</blockquote>
     <figcaption>Kitchen remodel · February 2020<br>Mid-project email</figcaption></figure>
+    <figure><blockquote>“Thanks for helping me out with the repairs. I appreciate it.”</blockquote>
+    <figcaption>Home repairs · August 2019<br>Reply to a repair invoice</figcaption></figure>
     <figure><blockquote>“If you’re recommending it, I’m approving it.”</blockquote>
     <figcaption>Electrical work · September 2022<br>Client approval for the second phase</figcaption></figure>
   </div>
@@ -52,7 +56,7 @@ export const story: [string,string,string] = [
 export const intro = `<section class="dark founder"><div><small>Veteran-owned / Established in Florida in 2017</small><h2>Meet Rick Broider</h2></div><div><p>Rick owns Flipside and leads Austin projects. See how his team documented a kitchen wall opening and what an engineer checked before concrete covered the plumbing on an Austin remodel.</p><a href="/about">Read the Flipside story →</a></div></section>`;
 
 export const storyCss = `
-.client-voices{margin-top:36px}
+.owner-stories.client-voices{margin-top:36px;grid-template-columns:repeat(2,minmax(0,1fr));row-gap:18px}@media(max-width:700px){.owner-stories.client-voices{grid-template-columns:1fr}}
 .client-voices figure{display:flex;flex-direction:column;border-left:5px solid var(--yellow);padding-left:clamp(14px,2vw,32px);margin:0 0 26px}
 .client-voices blockquote{margin:0 0 24px;font:clamp(23px,2.1vw,34px)/1.25 Georgia,serif;letter-spacing:-.02em}
 .client-voices figcaption{margin:auto 0 0;line-height:1.8;letter-spacing:.06em}
