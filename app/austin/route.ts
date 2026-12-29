@@ -10,10 +10,10 @@ import { captureInquiry } from "@/lib/inquiry";
 import { createHash } from "node:crypto";
 
 const source = "Flipside Austin website";
-const title = "Austin Whole-Home Renovations | Flipside Renovations";
-const description = "Austin design-build renovations for homeowners, out-of-town families and estate representatives. Plan a whole-house remodel, a pre-sale renovation or a project rescue.";
+const title = "Whole-Home Remodeling in Austin, TX | Flipside Renovations";
+const description = "Plan a whole-house remodel in Austin, TX. Flipside handles design and construction, with weekly photo updates for local homeowners and out-of-state owners.";
 const schema = { "@context":"https://schema.org", "@type":"HomeAndConstructionBusiness", name:"Flipside Renovations",
-  url:origin, image:origin+"/brand/austin-living.jpg", description, areaServed:{"@type":"City",name:"Austin, Texas"},
+  url:origin, foundingDate:"2017-01-17", founder:{"@type":"Person",name:"Rick Broider",url:origin+"/about",image:origin+"/brand/rick-portrait.webp",jobTitle:"Founder and project lead"}, image:origin+"/brand/austin-living.jpg", description, areaServed:{"@type":"City",name:"Austin, Texas"},
   hasOfferCatalog:{"@type":"OfferCatalog",name:"Austin renovations",itemListElement:["Whole-home remodeling","Remote owner renovation management","Pre-sale renovation","Renovation rescue"].map(name=>({"@type":"Offer",itemOffered:{"@type":"Service",name}}))} };
 const options = (items: readonly string[]) => items.map(item => "<option>"+item+"</option>").join("");
 const headers = {"Content-Type":"text/html; charset=utf-8","Cache-Control":"private, no-store"};
@@ -53,7 +53,7 @@ export async function GET(req: Request) {
   return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="/brand/flipside-original.png"><title>${page ? page[0]+" | Flipside Renovations" : title}</title><meta name="description" content="${page?.[1] ?? description}"><link rel="canonical" href="${origin}${page?slug:"/"}">
 <meta property="og:title" content="${page ? page[0]+" | Flipside Renovations" : title}"><meta property="og:description" content="${page?.[1] ?? description}"><meta property="og:url" content="${origin}${page?slug:"/"}"><meta property="og:image" content="${origin}${slug==="/portfolio/austin-slab"?"/brand/work/slab-wide.webp":"/brand/austin-living.jpg"}">
-<script type="application/ld+json">${JSON.stringify(slug==="/about" ? {"@context":"https://schema.org","@type":"AboutPage",url:origin+"/about",name:"Meet Rick Broider",mainEntity:{...schema,foundingDate:"2017-01-17",founder:{"@type":"Person",name:"Rick Broider",jobTitle:"Owner and project lead"}}} : schema)}</script>
+<script type="application/ld+json">${JSON.stringify(slug==="/about" ? {"@context":"https://schema.org","@type":"AboutPage",url:origin+"/about",name:"Meet Rick Broider",mainEntity:schema} : schema)}</script>
 <style>
 /* Hallmark · pre-emit critique: P5 H5 E4 S5 R4 V4 */
 :root{--ink:#161615;--paper:#fff;--subtle:#f2f1ec;--yellow:#ff0;--line:#aaa9a1;--font:Arial,Helvetica,sans-serif;--edge:clamp(20px,5.5vw,108px)}
@@ -75,7 +75,7 @@ ${workCss}${storyCss}</style></head><body>
 <a class="btn" href="/#plan">Plan my renovation</a></header>
 <main>${page ? `<section class="edition"><small><a href="/">Flipside Renovations</a> / ${slug.startsWith("/portfolio")?"Project archive":slug==="/about"?"About us":"Website"}</small><h1>${page[0]}</h1><p>${page[1]}</p>${page[2]}</section>${viewer}` : data ? `<section class="hero dark"><article><small>Austin, Texas &nbsp; / &nbsp; Veteran owned</small>
 <h1>Whole-home renovations in Austin.</h1>
-<p>One team for design and construction. See the work each week and approve changes before they happen, whether you live here or a thousand miles away.</p>
+<p>Remodeling your home or managing an inherited house from out of state? Our Austin design-build team sends weekly photos and gets your approval before changes begin.</p>
 <div class="actions"><a class="btn" href="/#plan">Plan my renovation</a><a href="/#work">See the work ↓</a></div></article>
 <img fetchpriority="high" src="/brand/austin-living.jpg" alt="Completed living room with a stone fireplace, wood floors and a kitchen pass-through"></section>
 ${feature}
@@ -83,9 +83,9 @@ ${intro}
 <section id="owners" class="split"><img loading="lazy" src="/brand/austin-kitchen.jpg" alt="Finished open kitchen and dining area viewed from the adjoining living room">
 <article><small>For out-of-town owners</small><h2>Manage an Austin renovation from anywhere.</h2>
 <p>Start with a documented walkthrough. Weekly photos show what changed, what’s next and where we need your decision.</p>
-<details open><summary>Inherited a property?</summary><p>Tell us who has access and who can approve work. We’ll document the condition of the house and help your family weigh repairs against a larger renovation.</p></details>
-<details><summary>Getting ready to sell?</summary><p>Share the listing window and your agent’s recommendations. We’ll separate necessary repairs from optional improvements and work backward from the target date.</p></details>
-<details><summary>Taking over unfinished work?</summary><p>Bring the plans and inspection history. We’ll review what’s visible, flag unresolved questions and define what it will take to finish.</p></details>
+<details open><summary>How do I renovate an inherited house in Austin?</summary><p>Tell us who has access and who can approve work. We’ll document the condition of the house and help your family weigh repairs against a larger renovation.</p></details>
+<details><summary>Which repairs should I make before selling?</summary><p>Share the listing window and your agent’s recommendations. We’ll separate necessary repairs from optional improvements and work backward from the target date.</p></details>
+<details><summary>Can you finish a stalled remodel?</summary><p>Bring the plans and inspection history. We’ll review what’s visible, flag unresolved questions and define what it will take to finish.</p></details>
 <details><summary>How do changes get approved?</summary><p>Review the price and schedule impact before approving a change. At handoff, keep your selections, project photos and warranty information together.</p></details></article></section>
 <section id="brief">${report(data)}</section><script>${behavior}</script>
 <section id="plan" class="split dark"><article><small>Start with the property</small><h2>What would you like to change?</h2><p>We focus on substantial renovations in Austin, generally starting at $50,000. Share the ZIP code and a few details so we can review fit before scheduling a walkthrough.</p><p>For an estate, please leave out financial records, access codes and personal documents.</p></article>

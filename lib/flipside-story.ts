@@ -11,14 +11,19 @@ const stages = [
 
 export const story: [string,string,string] = [
   "Meet Rick Broider",
-  "Rick owns Flipside Renovations and leads the work in Austin, from the first walkthrough to the final punch list.",
+  "Rick Broider founded Flipside Renovations in Florida in 2017. Today he leads whole-home remodeling projects in Austin, Texas.",
   `<div class="bio">
-  <figure><img fetchpriority="high" src="/brand/rick-portrait.webp" alt="Portrait of Rick Broider in a black Flipside Renovations shirt"><figcaption>Rick Broider / AI-assisted portrait</figcaption></figure>
-  <div><small>Veteran-owned / Austin, Texas</small><h2>From Florida to Austin</h2>
-  <p>Rick started Flipside in Florida in January 2017. By that December, he was documenting a New Port Richey house with a kitchen cut off from the living room. You can follow that wall from the first walkthrough to the finished counter below.</p><p>Rick formerly held a Florida Certified Residential Contractor credential. Today he plans Austin renovations, coordinates the trades and handles selected field work himself.</p>
-  <p>For a family managing a house from another state, the most important photo may be the one taken just before a wall closes. That’s when you can still see the framing, ask about a change and decide what happens next.</p>
-  <p>Rick’s team sends weekly progress photos and brings changes to you for approval before the work goes ahead.</p>
+  <figure><img fetchpriority="high" src="/brand/rick-portrait.webp" alt="Portrait of Rick Broider in a black Flipside Renovations shirt"><figcaption>Rick Broider / Founder</figcaption></figure>
+  <div><small>Veteran-owned / Austin, Texas</small><h2>It started with his own flips</h2>
+  <p>After years of investing in real estate, Rick struggled to find local contractors he felt comfortable trusting with his flips. So he picked up the tools and started renovating the houses himself.</p>
+  <p>Rick founded Flipside in January 2017. During his years in Florida he earned a Certified Residential Contractor license. As word spread, owners began approaching him about multimillion-dollar renovations.</p>
+  <p>Rick now splits his year between Austin and Costa Rica. When you’re managing a renovation from a distance, a photo of freshly painted drywall tells you very little about the work behind it.</p>
+  <p>On Austin projects, the team sends weekly photos and flags decisions while you still have options. If the scope changes, you see the cost and schedule impact before you approve the work.</p>
   <a href="/#plan">Tell Rick about your home →</a></div></div>
+  <div class="sequence"><small>How we plan a whole-house remodel</small><h2>What has to be decided before the next crew arrives?</h2>
+  <p>Take a kitchen island. Moving the sink a few inches on a drawing takes minutes. Move it after the slab is patched and the cabinets are in, and the plumber, cabinet installer and flooring crew may all have to come back.</p>
+  <p>We work backward from the finished room. We identify which choices affect several trades, give you a deadline for each one and check the work before the next crew covers it up.</p>
+  <details><summary>What can rework cost?</summary><p>For example, if five people each spend five eight-hour days undoing and repeating work across a house, that adds up to 200 labor hours. At an illustrative $45 per hour, that’s $9,000 before replacement materials. This example shows what’s at stake. Actual costs depend on the job.</p></details></div>
   <article class="evidence" id="austin-record"><div><small>Austin, Texas / 2019 to 2020</small>
   <h2>What went under the concrete?</h2>
   <p>On one Austin remodel, moving plumbing meant cutting into the slab. Before the concrete went back in, an engineer inspected the trenches and reinforcing steel. The November 22, 2019 inspection confirmed that the steel placement and construction methods met the approved drawings.</p>
@@ -53,7 +58,10 @@ export const story: [string,string,string] = [
   <article class="story"><h2>Planning from out of town?</h2><p>Start with the property ZIP, who can let us in and the decision you need to make first. If you’re settling an estate, tell us who needs to see the walkthrough.</p><a class="btn" href="/#plan">Plan my Austin renovation</a></article>`
 ];
 
-export const intro = `<section class="dark founder"><div><small>Veteran-owned / Established in Florida in 2017</small><h2>Meet Rick Broider</h2></div><div><p>Rick owns Flipside and leads Austin projects. See how his team documented a kitchen wall opening and what an engineer checked before concrete covered the plumbing on an Austin remodel.</p><a href="/about">Read the Flipside story →</a></div></section>`;
+export const intro = `<section class="dark founder"><div class="rick"><img loading="lazy" width="240" height="300" src="/brand/rick-mini.webp" alt="Rick Broider"><div><small>Founder and project lead</small><h2>Meet Rick Broider</h2><a href="/about">How Flipside started →</a></div></div>
+<div><p>Rick started renovating his own investment properties. He learned how quickly a late decision can turn into paying two crews to do the same work twice.</p>
+<p>On an Austin remodel, the team documented the plumbing trenches and had an engineer check the reinforcing steel while everything was still visible. The owner could see what was under the floor without having to be there.</p>
+<a href="/portfolio/austin-slab">See what we checked before the pour →</a></div></section>`;
 
 export const storyCss = `
 .owner-stories.client-voices{margin-top:36px;grid-template-columns:repeat(2,minmax(0,1fr));row-gap:18px}@media(max-width:700px){.owner-stories.client-voices{grid-template-columns:1fr}}
@@ -63,10 +71,15 @@ export const storyCss = `
 .owner-stories{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:0 5vw}.owner-stories h3{font-size:clamp(23px,2vw,32px)}
 .bio,.evidence,.founder,.stages{display:grid;grid-template-columns:1fr 1fr;gap:5vw;align-items:center}
 .bio img{aspect-ratio:4/5;object-position:center top}.bio figure{width:min(100%,560px);margin:auto}
+.rick{display:flex;align-items:center;gap:clamp(16px,2vw,36px)}
+.rick img{width:clamp(90px,13vw,195px);height:auto;flex:none}
+.rick h2{font-size:clamp(28px,3.1vw,54px);margin-bottom:16px}
+.rick small{margin-bottom:12px}
+.rick a{font-size:15px}
 .bio a,.evidence a,.founder a{font-weight:bold}
 .founder a,.ledger small{color:var(--yellow)}
 .founder p,.ledger h3,.stages p{margin-top:0}
-.evidence{margin:clamp(48px,7vw,100px) 0;border-block:1px solid var(--line);padding:clamp(40px,5vw,80px) 0}
+.sequence{margin-top:clamp(48px,7vw,100px);max-width:72ch}.evidence{margin:clamp(48px,7vw,100px) 0;border-block:1px solid var(--line);padding:clamp(40px,5vw,80px) 0}
 .ledger{background:var(--ink);color:var(--paper);padding:clamp(22px,3vw,54px)}
 .ledger dl{display:grid;grid-template-columns:auto 1fr;margin:24px 0}
 .ledger dt,.ledger dd{margin:0;padding:12px 0;border-top:1px solid #ffffff55}
