@@ -1,3 +1,4 @@
+import { intro, storyCss } from "@/lib/flipside-story";
 import { pages, footer, privateRequest } from "@/lib/flipside-pages";
 import { feature, viewer } from "@/lib/flipside-work";
 import { workCss } from "@/lib/flipside-style";
@@ -52,7 +53,7 @@ export async function GET(req: Request) {
   return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="/brand/flipside-original.png"><title>${page ? page[0]+" | Flipside Renovations" : title}</title><meta name="description" content="${page?.[1] ?? description}"><link rel="canonical" href="${origin}${page?slug:"/"}">
 <meta property="og:title" content="${page ? page[0]+" | Flipside Renovations" : title}"><meta property="og:description" content="${page?.[1] ?? description}"><meta property="og:url" content="${origin}${page?slug:"/"}"><meta property="og:image" content="${origin}/brand/austin-living.jpg">
-<script type="application/ld+json">${JSON.stringify(schema)}</script>
+<script type="application/ld+json">${JSON.stringify(slug==="/about" ? {"@context":"https://schema.org","@type":"AboutPage",url:origin+"/about",name:"Meet Rick Broider",mainEntity:{...schema,foundingDate:"2017-01-17",founder:{"@type":"Person",name:"Rick Broider",jobTitle:"Owner and project lead"}}} : schema)}</script>
 <style>
 /* Hallmark · pre-emit critique: P5 H5 E4 S5 R4 V4 */
 :root{--ink:#161615;--paper:#fff;--subtle:#f2f1ec;--yellow:#ff0;--line:#aaa9a1;--font:Arial,Helvetica,sans-serif;--edge:clamp(20px,5.5vw,108px)}
@@ -68,16 +69,17 @@ section{padding:clamp(50px,6vw,110px) var(--edge)}.split,.hero,.photos,form{disp
 @media(max-width:860px){.hero,.split,#plan{grid-template-columns:minmax(0,1fr)}nav{display:none}.logo{width:94px}.hero article{padding:38px var(--edge)}.hero h1{font-size:clamp(42px,8vw,66px);max-width:16ch}.hero p{margin:18px 0 24px}.hero>img{aspect-ratio:1.78;height:auto}.intro{display:block;margin-bottom:24px}.intro p{margin-top:16px}#owners img{aspect-ratio:1.7}.split{gap:32px}.btn,header .btn,.actions a{font-size:14px}.btn{padding:13px 15px}small{margin-bottom:16px}}
 @media(max-width:560px){form{grid-template-columns:minmax(0,1fr)}.photos{grid-template-columns:minmax(0,1fr);gap:0}.logo{width:82px}figcaption{margin:7px 0 20px}#plan{gap:10px}.hero h1{font-size:clamp(37px,10vw,52px)}.actions a{font-size:13px}.actions{gap:14px}.hero .btn{padding:13px}footer{gap:10px}}
 ${reportCss}
-${workCss}</style></head><body>
+${workCss}${storyCss}</style></head><body>
 <header><a class="logo" href="/#" aria-label="Flipside Renovations home"><img src="/brand/flipside-original.png" alt="Flipside Renovations"></a>
-<nav aria-label="Main"><a href="/portfolio">Portfolio</a><a href="/#owners">Remote owners</a><a href="/#brief">Austin today</a></nav>
+<nav aria-label="Main"><a href="/about">About us</a><a href="/portfolio">Portfolio</a><a href="/#owners">Remote owners</a><a href="/#brief">Austin today</a></nav>
 <a class="btn" href="/#plan">Plan my renovation</a></header>
-<main>${page ? `<section class="edition"><small><a href="/">Flipside Renovations</a> / ${slug.startsWith("/portfolio")?"Project archive":"Website"}</small><h1>${page[0]}</h1><p>${page[1]}</p>${page[2]}</section>${viewer}` : data ? `<section class="hero dark"><article><small>Austin, Texas &nbsp; / &nbsp; Veteran owned</small>
+<main>${page ? `<section class="edition"><small><a href="/">Flipside Renovations</a> / ${slug.startsWith("/portfolio")?"Project archive":slug==="/about"?"About us":"Website"}</small><h1>${page[0]}</h1><p>${page[1]}</p>${page[2]}</section>${viewer}` : data ? `<section class="hero dark"><article><small>Austin, Texas &nbsp; / &nbsp; Veteran owned</small>
 <h1>Whole-home renovations in Austin.</h1>
 <p>One team for design and construction. See the work each week and approve changes before they happen, whether you live here or a thousand miles away.</p>
 <div class="actions"><a class="btn" href="/#plan">Plan my renovation</a><a href="/#work">See the work ↓</a></div></article>
 <img fetchpriority="high" src="/brand/austin-living.jpg" alt="Completed living room with a stone fireplace, wood floors and a kitchen pass-through"></section>
 ${feature}
+${intro}
 <section id="owners" class="split"><img loading="lazy" src="/brand/austin-kitchen.jpg" alt="Finished open kitchen and dining area viewed from the adjoining living room">
 <article><small>For out-of-town owners</small><h2>Manage an Austin renovation from anywhere.</h2>
 <p>Start with a documented walkthrough. Weekly photos show what changed, what’s next and where we need your decision.</p>

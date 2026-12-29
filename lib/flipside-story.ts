@@ -1,0 +1,56 @@
+const record = "https://data.austintexas.gov/resource/3syk-w9eu.json?$query=" + encodeURIComponent(
+  "select permit_type_desc,status_current,completed_date where permit_number like '2019-203435 %' order by completed_date"
+);
+
+const stages = [
+  ["Dec 14, 2017", 5833, "A solid wall separates the kitchen from the living room."],
+  ["Dec 22, 2017", 5967, "With the wall open, you can see the framing below the future counter."],
+  ["Jan 27, 2018", 6481, "Drywall defines the opening between the two rooms."],
+  ["Feb 17, 2018", 7117, "The finished counter connects the kitchen to the living room."]
+] as const;
+
+export const story: [string,string,string] = [
+  "Meet Rick Broider",
+  "Rick owns Flipside Renovations and leads the work in Austin, from the first walkthrough to the final punch list.",
+  `<div class="bio">
+  <figure><img src="/brand/work/5967.webp" alt="Framing exposed below the kitchen opening"><figcaption>New Port Richey / December 2017</figcaption></figure>
+  <div><small>Veteran-owned / Austin, Texas</small><h2>From Florida to Austin</h2>
+  <p>Rick started Flipside in Florida in January 2017. By that December, he was documenting a New Port Richey house with a kitchen cut off from the living room. You can follow that wall from the first walkthrough to the finished counter below.</p><p>Rick formerly held a Florida Certified Residential Contractor credential. Today he plans Austin renovations, coordinates the trades and handles selected field work himself.</p>
+  <p>For a family managing a house from another state, the most important photo may be the one taken just before a wall closes. That’s when you can still see the framing, ask about a change and decide what happens next.</p>
+  <p>Rick’s team sends weekly progress photos and brings changes to you for approval before the work goes ahead.</p>
+  <a href="/#plan">Tell Rick about your home →</a></div></div>
+  <article class="evidence" id="austin-record"><div><small>Austin, Texas / 2019 to 2020</small>
+  <h2>What went under the concrete?</h2>
+  <p>On one Austin remodel, moving plumbing meant cutting into the slab. Before the concrete went back in, an engineer inspected the trenches and reinforcing steel. The November 22, 2019 inspection confirmed that the steel placement and construction methods met the approved drawings.</p>
+  <p>Flipside is listed on the building permit. The city also recorded separate electrical, plumbing and mechanical permits for the same home.</p></div>
+  <div class="ledger"><small>One Austin remodel</small><h3>4 permits marked Final</h3>
+  <dl><dt>Electrical</dt><dd>June 2, 2020</dd><dt>Building</dt><dd>June 9, 2020</dd><dt>Mechanical</dt><dd>June 9, 2020</dd><dt>Plumbing</dt><dd>June 9, 2020</dd></dl>
+  <a href="${record}">Check City of Austin records ↗</a></div></article>
+  <article id="field-notes"><small>New Port Richey, Florida / 2017 to 2018</small><h2>One wall, four stages</h2>
+  <p>Follow the same kitchen opening over 65 days between photos. These dates come from the original files and cover only the interval shown.</p>
+  <div class="stages">${stages.map(([date,id,caption])=>`<figure><a class="enlarge" href="/brand/work/${id}.webp"><img loading="lazy" src="/brand/work/${id}.webp" alt="${caption}"></a><figcaption>${date}</figcaption><p>${caption}</p></figure>`).join("")}</div>
+  <div class="worklinks"><a href="/portfolio/new-port-richey">See 25 photos and 3 short films →</a><a href="/portfolio/austin">Explore Austin interiors →</a></div></article>
+  <article class="story"><h2>Planning from out of town?</h2><p>Start with the property ZIP, who can let us in and the decision you need to make first. If you’re settling an estate, tell us who needs to see the walkthrough.</p><a class="btn" href="/#plan">Plan my Austin renovation</a></article>`
+];
+
+export const intro = `<section class="dark founder"><div><small>Veteran-owned / Established in Florida in 2017</small><h2>Meet Rick Broider</h2></div><div><p>Rick owns Flipside and leads Austin projects. See how his team documented a kitchen wall opening and what an engineer checked before concrete covered the plumbing on an Austin remodel.</p><a href="/about">Read the Flipside story →</a></div></section>`;
+
+export const storyCss = `
+.bio,.evidence,.founder,.stages{display:grid;grid-template-columns:1fr 1fr;gap:5vw;align-items:center}
+.bio img{aspect-ratio:1.12;object-position:25% center}
+.bio a,.evidence a,.founder a{font-weight:bold}
+.founder a,.ledger small{color:var(--yellow)}
+.founder p,.ledger h3,.stages p{margin-top:0}
+.evidence{margin:clamp(48px,7vw,100px) 0;border-block:1px solid var(--line);padding:clamp(40px,5vw,80px) 0}
+.ledger{background:var(--ink);color:var(--paper);padding:clamp(22px,3vw,54px)}
+.ledger dl{display:grid;grid-template-columns:auto 1fr;margin:24px 0}
+.ledger dt,.ledger dd{margin:0;padding:12px 0;border-top:1px solid #ffffff55}
+.ledger dd{text-align:right;font-variant-numeric:tabular-nums}
+.stages{margin-top:32px;grid-template-columns:repeat(4,1fr);gap:18px;align-items:start}
+.stages img{aspect-ratio:4/3;cursor:zoom-in}
+.stages figcaption{margin:15px 0 6px}
+.stages a{display:block}
+@media(max-width:1000px){.stages{grid-template-columns:1fr 1fr}}
+@media(max-width:860px){.bio,.evidence,.founder{grid-template-columns:1fr}.bio img{aspect-ratio:16/9}}
+@media(max-width:520px){.stages{grid-template-columns:1fr}.ledger{font-size:15px}}
+`;
