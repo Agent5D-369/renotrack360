@@ -13,7 +13,7 @@ export const story: [string,string,string] = [
   "Meet Rick Broider",
   "Rick owns Flipside Renovations and leads the work in Austin, from the first walkthrough to the final punch list.",
   `<div class="bio">
-  <figure><img fetchpriority="high" src="/brand/rick-broider.webp" alt="Rick Broider in his Flipside shirt during the finished home walkthrough"><figcaption>Rick Broider / New Port Richey / February 2018</figcaption></figure>
+  <figure><img fetchpriority="high" src="/brand/rick-portrait.webp" alt="Portrait of Rick Broider in a black Flipside Renovations shirt"><figcaption>Rick Broider / AI-assisted portrait</figcaption></figure>
   <div><small>Veteran-owned / Austin, Texas</small><h2>From Florida to Austin</h2>
   <p>Rick started Flipside in Florida in January 2017. By that December, he was documenting a New Port Richey house with a kitchen cut off from the living room. You can follow that wall from the first walkthrough to the finished counter below.</p><p>Rick formerly held a Florida Certified Residential Contractor credential. Today he plans Austin renovations, coordinates the trades and handles selected field work himself.</p>
   <p>For a family managing a house from another state, the most important photo may be the one taken just before a wall closes. That’s when you can still see the framing, ask about a change and decide what happens next.</p>
@@ -30,14 +30,21 @@ export const story: [string,string,string] = [
   <p>On December 14, Flipside proposed cutting an opening between the kitchen and living room for a granite counter up to five feet long. The proposal included an estimated three extra days for the change.</p><p><strong>Eight days later,</strong> the framing was visible in the December 22 photo. The four original photo dates below span 65 days, from the solid wall to the finished counter. The project start and handover dates can differ from the photo dates.</p>
   <div class="stages">${stages.map(([date,id,caption])=>`<figure><a class="enlarge" href="/brand/work/${id}.webp"><img loading="lazy" src="/brand/work/${id}.webp" alt="${caption}"></a><figcaption>${date}</figcaption><p>${caption}</p></figure>`).join("")}</div>
   <div class="worklinks"><a href="/portfolio/new-port-richey">See 25 photos and 3 short films →</a><a href="/portfolio/austin">Explore Austin interiors →</a></div></article>
+  <article class="story" id="owner-records"><small>From the project files</small><h2>How owners kept track</h2>
+  <div class="owner-stories"><div><h3>Two units, two work plans</h3>
+  <p>In 2020, one property client had work underway in two units. When the first reached flooring, Rick sent a progress update that also covered the plan for the second. A later change order identified the new countertops for the second unit.</p>
+  <p>For a remote owner, the important questions are simple. Which home is this for? What changed? What needs my approval?</p></div>
+  <div><h3>Four payment milestones</h3><p>The 2017 Florida agreement tied payments to signing, the stages before and after painting, and the final walkthrough. The last 10% of the original contract was due at that walkthrough.</p>
+  <p>That schedule belonged to this particular renovation. Your written agreement sets the payment dates for your home.</p></div></div></article>
   <article class="story"><h2>Planning from out of town?</h2><p>Start with the property ZIP, who can let us in and the decision you need to make first. If you’re settling an estate, tell us who needs to see the walkthrough.</p><a class="btn" href="/#plan">Plan my Austin renovation</a></article>`
 ];
 
 export const intro = `<section class="dark founder"><div><small>Veteran-owned / Established in Florida in 2017</small><h2>Meet Rick Broider</h2></div><div><p>Rick owns Flipside and leads Austin projects. See how his team documented a kitchen wall opening and what an engineer checked before concrete covered the plumbing on an Austin remodel.</p><a href="/about">Read the Flipside story →</a></div></section>`;
 
 export const storyCss = `
+.owner-stories{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:0 5vw}.owner-stories h3{font-size:clamp(23px,2vw,32px)}
 .bio,.evidence,.founder,.stages{display:grid;grid-template-columns:1fr 1fr;gap:5vw;align-items:center}
-.bio img{aspect-ratio:1.12;object-position:14% top}
+.bio img{aspect-ratio:4/5;object-position:center top}.bio figure{width:min(100%,560px);margin:auto}
 .bio a,.evidence a,.founder a{font-weight:bold}
 .founder a,.ledger small{color:var(--yellow)}
 .founder p,.ledger h3,.stages p{margin-top:0}
@@ -51,6 +58,6 @@ export const storyCss = `
 .stages figcaption{margin:15px 0 6px}
 .stages a{display:block}
 @media(max-width:1000px){.stages{grid-template-columns:1fr 1fr}}
-@media(max-width:860px){.bio,.evidence,.founder{grid-template-columns:1fr}.bio img{aspect-ratio:16/9}}
+@media(max-width:860px){.bio,.evidence,.founder{grid-template-columns:1fr}.bio figure{max-width:440px}}
 @media(max-width:520px){.stages{grid-template-columns:1fr}.ledger{font-size:15px}}
 `;
