@@ -1,3 +1,6 @@
+import { pages, footer, privateRequest } from "@/lib/flipside-pages";
+import { feature, viewer } from "@/lib/flipside-work";
+import { workCss } from "@/lib/flipside-style";
 import { sendEmail } from "@/lib/email-sender";
 import { report, reportCss, behavior } from "@/lib/austin-report";
 import { brief, origin, isFlipside } from "@/lib/austin";
@@ -24,6 +27,7 @@ export async function POST(req: Request) {
   if (attempts.size>5000) attempts.delete(attempts.keys().next().value!);
   attempts.set(key,[...recent,Date.now()]);
   const form = await req.formData();
+  if(form.get("intent")==="private") return privateRequest(form);
   const result = await captureInquiry(prisma, Object.fromEntries(form), source, async () => {
     const to = process.env.FLIPSIDE_INQUIRY_ALERT;
     if (!to) throw new Error("Alert address missing");
@@ -40,11 +44,14 @@ export async function POST(req: Request) {
 }
 
 export async function GET(req: Request) {
-  const data = await brief();
-  if(new URL(req.url).searchParams.get("brief")==="1") return new Response(report(data),{headers:{...headers,"X-Austin-Brief":"1","X-Robots-Tag":"noindex"}});
+  const url = new URL(req.url);
+  const slug = url.searchParams.get("view") || "";
+  const page = Object.hasOwn(pages,slug) ? pages[slug] : null;
+  const data = page ? null : await brief();
+  if(data && new URL(req.url).searchParams.get("brief")==="1") return new Response(report(data),{headers:{...headers,"X-Austin-Brief":"1","X-Robots-Tag":"noindex"}});
   return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="/brand/flipside-original.png"><title>${title}</title><meta name="description" content="${description}"><link rel="canonical" href="${origin}/">
-<meta property="og:title" content="${title}"><meta property="og:description" content="${description}"><meta property="og:url" content="${origin}/"><meta property="og:image" content="${origin}/brand/austin-living.jpg">
+<link rel="icon" href="/brand/flipside-original.png"><title>${page ? page[0]+" | Flipside Renovations" : title}</title><meta name="description" content="${page?.[1] ?? description}"><link rel="canonical" href="${origin}${page?slug:"/"}">
+<meta property="og:title" content="${page ? page[0]+" | Flipside Renovations" : title}"><meta property="og:description" content="${page?.[1] ?? description}"><meta property="og:url" content="${origin}${page?slug:"/"}"><meta property="og:image" content="${origin}/brand/austin-living.jpg">
 <script type="application/ld+json">${JSON.stringify(schema)}</script>
 <style>
 /* Hallmark · pre-emit critique: P5 H5 E4 S5 R4 V4 */
@@ -61,22 +68,16 @@ section{padding:clamp(50px,6vw,110px) var(--edge)}.split,.hero,.photos,form{disp
 @media(max-width:860px){.hero,.split,#plan{grid-template-columns:minmax(0,1fr)}nav{display:none}.logo{width:94px}.hero article{padding:38px var(--edge)}.hero h1{font-size:clamp(42px,8vw,66px);max-width:16ch}.hero p{margin:18px 0 24px}.hero>img{aspect-ratio:1.78;height:auto}.intro{display:block;margin-bottom:24px}.intro p{margin-top:16px}#owners img{aspect-ratio:1.7}.split{gap:32px}.btn,header .btn,.actions a{font-size:14px}.btn{padding:13px 15px}small{margin-bottom:16px}}
 @media(max-width:560px){form{grid-template-columns:minmax(0,1fr)}.photos{grid-template-columns:minmax(0,1fr);gap:0}.logo{width:82px}figcaption{margin:7px 0 20px}#plan{gap:10px}.hero h1{font-size:clamp(37px,10vw,52px)}.actions a{font-size:13px}.actions{gap:14px}.hero .btn{padding:13px}footer{gap:10px}}
 ${reportCss}
-</style></head><body>
-<header><a class="logo" href="#" aria-label="Flipside Renovations home"><img src="/brand/flipside-original.png" alt="Flipside Renovations"></a>
-<nav aria-label="Main"><a href="#work">Before &amp; after</a><a href="#owners">Remote owners</a><a href="#brief">Austin today</a></nav>
-<a class="btn" href="#plan">Plan my renovation</a></header>
-<main><section class="hero dark"><article><small>Austin, Texas &nbsp; / &nbsp; Veteran owned</small>
+${workCss}</style></head><body>
+<header><a class="logo" href="/#" aria-label="Flipside Renovations home"><img src="/brand/flipside-original.png" alt="Flipside Renovations"></a>
+<nav aria-label="Main"><a href="/portfolio">Portfolio</a><a href="/#owners">Remote owners</a><a href="/#brief">Austin today</a></nav>
+<a class="btn" href="/#plan">Plan my renovation</a></header>
+<main>${page ? `<section class="edition"><small><a href="/">Flipside Renovations</a> / ${slug.startsWith("/portfolio")?"Project archive":"Website"}</small><h1>${page[0]}</h1><p>${page[1]}</p>${page[2]}</section>${viewer}` : data ? `<section class="hero dark"><article><small>Austin, Texas &nbsp; / &nbsp; Veteran owned</small>
 <h1>Whole-home renovations in Austin.</h1>
 <p>One team for design and construction. See the work each week and approve changes before they happen, whether you live here or a thousand miles away.</p>
-<div class="actions"><a class="btn" href="#plan">Plan my renovation</a><a href="#work">See the work ↓</a></div></article>
+<div class="actions"><a class="btn" href="/#plan">Plan my renovation</a><a href="/#work">See the work ↓</a></div></article>
 <img fetchpriority="high" src="/brand/austin-living.jpg" alt="Completed living room with a stone fireplace, wood floors and a kitchen pass-through"></section>
-<section id="work"><div class="intro"><div><small>Flipside project archive</small><h2>Before &amp; after</h2></div><p>One home, two rooms. See how new cabinetry, lighter counters and a new tile surround changed the space.</p></div>
-<div class="photos">
-<figure><div class="crop"><img src="/brand/kitchen-bath.jpg" alt="Original kitchen with white cabinet doors and a corner sink"></div><figcaption>Kitchen / Before</figcaption></figure>
-<figure><div class="crop end"><img src="/brand/kitchen-bath.jpg" alt="Finished kitchen with wood cabinetry and pale counters"></div><figcaption>Kitchen / <span>After</span></figcaption></figure>
-<figure><div class="crop bath"><img loading="lazy" src="/brand/kitchen-bath.jpg" alt="Original bathroom with beige wall tile around the tub"></div><figcaption>Bathroom / Before</figcaption></figure>
-<figure><div class="crop end bath"><img loading="lazy" src="/brand/kitchen-bath.jpg" alt="Finished bathroom with a tiled tub surround and new vanity"></div><figcaption>Bathroom / <span>After</span></figcaption></figure>
-</div></section>
+${feature}
 <section id="owners" class="split"><img loading="lazy" src="/brand/austin-kitchen.jpg" alt="Finished open kitchen and dining area viewed from the adjoining living room">
 <article><small>For out-of-town owners</small><h2>Manage an Austin renovation from anywhere.</h2>
 <p>Start with a documented walkthrough. Weekly photos show what changed, what’s next and where we need your decision.</p>
@@ -92,7 +93,7 @@ ${reportCss}
 <label>Budget range<select name="budget" required><option value="">Choose a range</option>${options(budgets)}</select></label><label>Ideal start<select name="timing">${options(timings)}</select></label>
 <label class="full">What needs work? Who can provide access?<textarea name="details" rows="4" minlength="10" maxlength="2000" required></textarea></label>
 <input type="text" name="website" hidden style="display:none" tabindex="-1" autocomplete="off">
-<p class="full">Flipside Renovations will use these details to review and respond to your inquiry. Submitting does not book a visit.</p><button class="btn full">Send my project details →</button><p class="full" role="status" id="feedback" tabindex="-1"></p></form>
+<p class="full">Flipside Renovations will use these details to review and respond to your inquiry. Submitting does not book a visit. <a href="/privacy">Privacy notice</a></p><button class="btn full">Send my project details →</button><p class="full" role="status" id="feedback" tabindex="-1"></p></form>
 <script>
 const form=document.querySelector('form'),feedback=document.querySelector('#feedback'),button=form.querySelector('button');
 form.addEventListener('submit',async e=>{
@@ -114,7 +115,7 @@ form.addEventListener('submit',async e=>{
   }catch{feedback.textContent='Check your connection and try again. Your details are still here.';button.disabled=false;}
   feedback.focus();
 });
-</script></section></main>
-<footer>Flipside Renovations LLC · Austin, Texas<a href="#">Back to top ↑</a></footer></body></html>`,{headers:isFlipside(req)?headers:{...headers,"X-Robots-Tag":"noindex"}});
+</script></section>` : ""}</main>
+${footer}</body></html>`,{headers:isFlipside(req)?headers:{...headers,"X-Robots-Tag":"noindex"}});
 }
 import { roles, projects, budgets, timings } from "@/lib/inquiry";

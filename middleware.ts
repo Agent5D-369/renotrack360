@@ -38,17 +38,22 @@ export default function route(req: NextRequest, event: import("next/server").Nex
   const path = req.nextUrl.pathname;
   const host = req.headers.get("host")?.split(":")[0];
   if (host === "www.flipsiderenovations.com" || host === "flipsiderenovations.com") {
+    if (["/portfolio","/portfolio/austin","/portfolio/new-port-richey","/privacy","/terms","/accessibility","/requests"].includes(path)) {
+      const dest = new URL("/austin",req.url);
+      dest.searchParams.set("view",path);
+      return NextResponse.rewrite(dest);
+    }
     if (path === "/") return NextResponse.rewrite(new URL("/austin" + req.nextUrl.search, req.url));
     if (path === "/austin") return NextResponse.redirect("https://www.flipsiderenovations.com/", 308);
     return new NextResponse("Not found", { status: 404 });
   }
-  if (path === "/austin") return NextResponse.next();
+  if (["/austin","/privacy","/terms"].includes(path)) return NextResponse.next();
   return workspace(req as Parameters<typeof workspace>[0], event);
 }
 
 export const config = {
   matcher: [
-    "/", "/pricing", "/profit-leak",
+    "/", "/privacy", "/terms", "/pricing", "/profit-leak",
     "/((?!brand/|api/auth|api/health|api/invite/accept|api/waitlist|api/waitlist/stats|api/waitlist/export|api/approve|api/review|api/portal|api/stripe/webhook|api/internal/reset-demo|login|pricing|profit-leak|portal|approve|review|forgot-password|reset-password|accept-invite|privacy|terms|_next/static|_next/image|robots\\.txt|llms\\.txt|sitemap\\.xml|favicon\\.ico)(?!$).+)"
   ]
 };
