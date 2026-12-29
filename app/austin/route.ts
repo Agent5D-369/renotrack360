@@ -1,10 +1,10 @@
 import { sendEmail } from "@/lib/email-sender";
-import { brief, origin, permitSource, weatherSource, isFlipside } from "@/lib/austin";
+import { report, reportCss, behavior } from "@/lib/austin-report";
+import { brief, origin, isFlipside } from "@/lib/austin";
 import { prisma } from "@/lib/prisma";
 import { captureInquiry } from "@/lib/inquiry";
 import { createHash } from "node:crypto";
 
-const escapeText = (s: string) => s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
 const source = "Flipside Austin website";
 const title = "Austin Whole-Home Renovations | Flipside Renovations";
 const description = "Austin design-build renovations for homeowners, out-of-town families and estate representatives. Plan a whole-house remodel, a pre-sale renovation or a project rescue.";
@@ -41,7 +41,7 @@ export async function POST(req: Request) {
 
 export async function GET(req: Request) {
   const data = await brief();
-  const today = new Date().toLocaleDateString("en-US",{timeZone:"America/Chicago",month:"long",day:"numeric",year:"numeric"});
+  if(new URL(req.url).searchParams.get("brief")==="1") return new Response(report(data),{headers:{...headers,"X-Austin-Brief":"1","X-Robots-Tag":"noindex"}});
   return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="/brand/flipside-original.png"><title>${title}</title><meta name="description" content="${description}"><link rel="canonical" href="${origin}/">
 <meta property="og:title" content="${title}"><meta property="og:description" content="${description}"><meta property="og:url" content="${origin}/"><meta property="og:image" content="${origin}/brand/austin-living.jpg">
@@ -60,6 +60,7 @@ section{padding:clamp(50px,6vw,110px) var(--edge)}.split,.hero,.photos,form{disp
 @media(max-width:1050px){.actions{gap:16px}.hero .btn{padding:14px}.hero h1{font-size:clamp(40px,5vw,56px)}nav{gap:18px}}
 @media(max-width:860px){.hero,.split,#plan{grid-template-columns:minmax(0,1fr)}nav{display:none}.logo{width:94px}.hero article{padding:38px var(--edge)}.hero h1{font-size:clamp(42px,8vw,66px);max-width:16ch}.hero p{margin:18px 0 24px}.hero>img{aspect-ratio:1.78;height:auto}.intro{display:block;margin-bottom:24px}.intro p{margin-top:16px}#owners img{aspect-ratio:1.7}.split{gap:32px}.btn,header .btn,.actions a{font-size:14px}.btn{padding:13px 15px}small{margin-bottom:16px}}
 @media(max-width:560px){form{grid-template-columns:minmax(0,1fr)}.photos{grid-template-columns:minmax(0,1fr);gap:0}.logo{width:82px}figcaption{margin:7px 0 20px}#plan{gap:10px}.hero h1{font-size:clamp(37px,10vw,52px)}.actions a{font-size:13px}.actions{gap:14px}.hero .btn{padding:13px}footer{gap:10px}}
+${reportCss}
 </style></head><body>
 <header><a class="logo" href="#" aria-label="Flipside Renovations home"><img src="/brand/flipside-original.png" alt="Flipside Renovations"></a>
 <nav aria-label="Main"><a href="#work">Before &amp; after</a><a href="#owners">Remote owners</a><a href="#brief">Austin today</a></nav>
@@ -83,10 +84,7 @@ section{padding:clamp(50px,6vw,110px) var(--edge)}.split,.hero,.photos,form{disp
 <details><summary>Getting ready to sell?</summary><p>Share the listing window and your agent’s recommendations. We’ll separate necessary repairs from optional improvements and work backward from the target date.</p></details>
 <details><summary>Taking over unfinished work?</summary><p>Bring the plans and inspection history. We’ll review what’s visible, flag unresolved questions and define what it will take to finish.</p></details>
 <details><summary>How do changes get approved?</summary><p>Review the price and schedule impact before approving a change. At handoff, keep your selections, project photos and warranty information together.</p></details></article></section>
-<section class="split brief" id="brief"><article><small>Austin renovation brief · ${today}</small><h2>What’s happening in Austin?</h2>
-<p>${data.count ? "<strong>"+Number(data.count)+" residential remodel permits</strong> in the city’s 30-day window checked "+data.checked+". Latest issue date in this count: "+escapeText(data.latest)+".":"View the city’s latest remodel activity at the source."}</p>
-<p>Includes residential building permits for remodels and additions with remodels. Permit volume measures activity. It can’t tell you what your project will cost or when a crew is available.</p><a href="${permitSource}">City of Austin permit records ↗</a></article>
-<article><small>Central Austin forecast</small><h3>${escapeText(data.weather || "Check the local forecast")}</h3><p>If your scope opens the roof or exterior walls, ask how the crew will protect the house between workdays. For a vacant property, agree on who will check it after a storm.</p><a href="${weatherSource}">National Weather Service forecast ↗</a></article></section>
+<section id="brief">${report(data)}</section><script>${behavior}</script>
 <section id="plan" class="split dark"><article><small>Start with the property</small><h2>What would you like to change?</h2><p>We focus on substantial renovations in Austin, generally starting at $50,000. Share the ZIP code and a few details so we can review fit before scheduling a walkthrough.</p><p>For an estate, please leave out financial records, access codes and personal documents.</p></article>
 <form method="post"><label>Name<input name="name" autocomplete="name" required minlength="2" maxlength="100"></label><label>Email<input name="email" type="email" autocomplete="email" required maxlength="200"></label>
 <label>Phone (optional)<input name="phone" type="tel" autocomplete="tel" maxlength="30"></label><label>Property ZIP<input name="zip" required inputmode="numeric" pattern="[0-9]{5}" maxlength="5"></label>
