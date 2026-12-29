@@ -10,15 +10,23 @@ const schema = z.object({
   zip:z.string().regex(/^\d{5}$/),role:z.enum(roles),project:z.enum(projects),budget:z.enum(budgets),
   timing:z.enum(timings),details:z.string().trim().min(10).max(2000),website:z.literal("")
 });
-export async function captureInquiry(db: PrismaClient, input: unknown, source: string) {
+export async function captureInquiry(db: PrismaClient, input: unknown, source: string, notify?: (id: string) => Promise<void>) {
   const result = schema.safeParse(input);
   if (!result.success) return false;
   const v = result.data;
   const notes = [v.email,v.phone,v.role,v.zip,v.budget,v.timing,v.details].filter(Boolean).join("\n");
   const where = { organizationId: DEFAULT_ORG_ID, source, leadName:v.name, leadType:v.project, notes };
-  if (!await db.lead.findFirst({ where:{...where,createdAt:{gte:new Date(Date.now()-86400000)}} })) {
-    await db.lead.create({data:{...where, nextAction:"Review project and contact owner",
-      urgency:v.timing==="Within 90 days"?85:50,jobFitScore:v.budget===budgets[0]?20:60}});
+  const created = await db.$transaction(async tx => {
+    // Serialize simultaneous retries of the same inquiry without persisting browser identifiers.
+    const lock = JSON.stringify(where);
+    await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${lock}, 0))`;
+    if (await tx.lead.findFirst({ where:{...where,createdAt:{gte:new Date(Date.now()-86400000)}} })) return null;
+    return tx.lead.create({data:{...where, nextAction:"Review project and contact owner",
+      urgency:v.timing==="Within 90 days"?85:50,jobFitScore:v.budget===budgets[0]?20:60},select:{id:true}});
+  });
+  if (created && notify) {
+    try { await notify(created.id); }
+    catch { console.error("Website inquiry stored. Staff email alert failed.", created.id); }
   }
   return true;
 }

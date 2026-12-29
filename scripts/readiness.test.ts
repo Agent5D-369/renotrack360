@@ -205,7 +205,11 @@ test("website captures qualified owner contact once and rejects malformed or aut
   const source = "Flipside Austin website";
   assert.equal(await captureInquiry(db,{...input,website:"bot"},source),false);
   assert.equal(await captureInquiry(db,{...input,zip:"invalid"},source),false);
-  for (let i=0;i<2;i++) assert.equal(await captureInquiry(db,input,source),true);
+  const alerts:string[] = [];
+  const submit = () => captureInquiry(db,input,source,async id => { alerts.push(id); });
+  assert.deepEqual(await Promise.all([submit(), submit()]),[true,true]);
+  assert.equal(await submit(),true);
+  assert.equal(alerts.length,1);
   const rows = await db.lead.findMany({where:{source}});
   assert.equal(rows.length,1);
   assert.equal(rows[0].organizationId,org);
