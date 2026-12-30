@@ -16,7 +16,7 @@ const source = "Flipside Austin website";
 const title = "Whole-Home Remodeling in Austin, TX | Flipside Renovations";
 const description = "Plan a whole-house remodel in Austin, TX. Flipside handles design and construction, with weekly photo updates for local homeowners and out-of-state owners.";
 const schema = { "@context":"https://schema.org", "@type":"HomeAndConstructionBusiness", name:"Flipside Renovations",
-  url:origin, foundingDate:"2017-01-17", founder:{"@type":"Person",name:"Rick Broider",url:origin+"/about",image:origin+"/brand/rick-portrait.webp",jobTitle:"Founder and project lead"}, image:origin+"/brand/austin-living.jpg", description, areaServed:{"@type":"City",name:"Austin, Texas"},
+  url:origin, telephone:"+17277553547", foundingDate:"2017-01-17", founder:{"@type":"Person",name:"Rick Broider",url:origin+"/about",image:origin+"/brand/rick-portrait.webp",jobTitle:"Founder and project lead"}, image:origin+"/brand/austin-living.jpg", description, areaServed:{"@type":"City",name:"Austin, Texas"},
   hasOfferCatalog:{"@type":"OfferCatalog",name:"Austin renovations",itemListElement:["Whole-home remodeling","Remote owner renovation management","Pre-sale renovation","Renovation rescue"].map(name=>({"@type":"Offer",itemOffered:{"@type":"Service",name}}))} };
 const options = (items: readonly string[]) => items.map(item => "<option>"+item+"</option>").join("");
 const headers = {"Content-Type":"text/html; charset=utf-8","Cache-Control":"private, no-store"};
@@ -97,15 +97,39 @@ section{padding:clamp(50px,6vw,110px) var(--edge)}.split,.hero,.photos,form{disp
 ${reportCss}
 ${workCss}${storyCss}${guideCss}${calculator?estimateCss:""}
 #plan .check{display:flex;align-items:center;gap:10px}#plan .check input{width:20px;height:20px;margin:0;padding:0}
+header{gap:clamp(14px,2vw,36px)}
+.logo{width:clamp(76px,6.6vw,110px)}
+.voice{font-size:16px;font-weight:bold;white-space:nowrap;text-decoration:none;color:var(--yellow)}
+.hero{grid-template-columns:minmax(0,46fr) minmax(0,54fr);min-height:min(76svh,760px)}
+.hero article{padding:clamp(26px,5vh,70px) 3vw clamp(26px,5vh,70px) var(--edge)}
+.hero h1{font-size:clamp(40px,min(4.45vw,8.8vh),82px);max-width:16ch}
+.hero p{margin:20px 0 26px;line-height:1.45;max-width:43ch}
+.hero .fit{font-size:14px;margin:14px 0 0;color:#ccc}
+.hero .actions{gap:12px}
+.hero .actions a{padding:13px 18px;border:1px solid transparent;min-height:48px}
+.hero .actions .budgetLink{border-color:#aaa;text-decoration:none}
+.budgetLink:hover{border-color:var(--yellow)}
+.tour{position:relative;align-self:stretch;display:block}
+.tour img{position:absolute;inset:0;height:100%;object-position:50% 62%}
+.tour span{position:absolute;bottom:20px;left:20px;background:#161615ed;padding:11px 16px;font-weight:bold;font-size:14px}
+@media(max-width:1150px){header nav{gap:16px}nav a,.voice,header .btn{font-size:14px}header .btn{padding:12px}.hero .actions a{padding:12px;font-size:14px}}
+@media(max-width:990px){header nav{display:none}.voice{margin-left:auto}.hero .actions a{font-size:13px;padding:11px 9px}}
+@media(min-width:861px) and (max-height:650px){.hero small{margin-bottom:14px}.hero p:not(.fit){margin:14px 0 20px;font-size:16px}.hero{min-height:calc(100svh - 76px)}.logo{width:82px}}
+@media(max-width:860px){.hero{grid-template-columns:1fr;min-height:0}.hero article{padding:32px var(--edge)}.hero h1{font-size:clamp(36px,8.8vw,56px)}.hero small{font-size:10px;letter-spacing:.06em}.tour{aspect-ratio:1.75}.tour span{bottom:12px;left:12px}.hero p{margin:16px 0 20px}.hero .actions{gap:8px}.hero .actions a{display:grid;place-items:center;flex:1}.logo{width:72px}.voice{font-size:15px}}
+@media(max-width:480px){header{flex-wrap:wrap;gap:8px}header .btn{font-size:12px;min-height:40px;padding:8px}.logo{width:60px}header .voice{font-size:13px}}
+@media(max-width:365px){.hero .actions a{flex-basis:100%}header:has(.btn) .voice{display:none}}
 </style></head><body>
 <header><a class="logo" href="/#" aria-label="Flipside Renovations home"><img src="/brand/flipside-original.png" alt="Flipside Renovations"></a>
 <nav aria-label="Main"><a href="/about">About us</a><a href="/portfolio">Portfolio</a><a href="/#owners">Remote owners</a><a href="/#brief">Austin today</a></nav>
-<a class="btn" href="${guide?"#plan":"/#plan"}">Plan my renovation</a></header>
-<main>${page ? `<section class="edition"><small><a href="/">Flipside Renovations</a> / ${slug.startsWith("/portfolio")?"Project archive":slug==="/about"?"About us":calculator?"Planning tools":guide?"Planning guide":"Website"}</small><h1>${page[0]}</h1><p>${page[1]}</p>${page[2]}</section>${viewer}` : data ? `<section class="hero dark"><article><small>Austin, Texas &nbsp; / &nbsp; Veteran owned</small>
-<h1>Whole-home renovations in Austin.</h1>
-<p>Remodeling your home or managing an inherited house from out of state? Our Austin design-build team sends weekly photos and gets your approval before changes begin.</p>
-<div class="actions"><a class="btn" href="/#plan">Plan my renovation</a><a href="/#work">See the work ↓</a></div><p><a href="/austin-renovation-estimator">Estimate my renovation budget →</a></p></article>
-<img fetchpriority="high" src="/brand/austin-living.jpg" alt="Completed living room with a stone fireplace, wood floors and a kitchen pass-through"></section>
+<a class="voice" href="tel:+17277553547" aria-label="Call Flipside at 727 755 3547">(727) 755-3547</a>
+${page?`<a class="btn" href="${guide?"#plan":"/#plan"}">Plan my renovation</a>`:""}</header>
+<main>${page ? `<section class="edition"><small><a href="/">Flipside Renovations</a> / ${slug.startsWith("/portfolio")?"Project archive":slug==="/about"?"About us":calculator?"Planning tools":guide?"Planning guide":"Website"}</small><h1>${page[0]}</h1><p>${page[1]}</p>${page[2]}</section>${viewer}` : data ? `<section class="hero dark"><article>
+<small>Whole-home remodeling &nbsp; / &nbsp; Veteran-owned</small>
+<h1>Renovate your Austin home from anywhere.</h1>
+<p>Whether it’s your home or one you inherited, see progress every week in photos. You approve changes to cost and timing before the work begins.</p>
+<div class="actions"><a class="btn" href="#plan">Discuss my project →</a><a class="budgetLink" href="/austin-renovation-estimator">Estimate my budget</a></div>
+<p class="fit">Projects generally start at $50,000.</p></article>
+<a class="tour" href="/portfolio/austin"><img fetchpriority="high" src="/brand/austin-living.jpg" alt="Finished North Austin living room and kitchen"><span>Tour this North Austin remodel →</span></a></section>
 ${feature}
 ${intro}
 <section id="owners" class="split"><img loading="lazy" src="/brand/austin-kitchen.jpg" alt="Finished open kitchen and dining area viewed from the adjoining living room">
