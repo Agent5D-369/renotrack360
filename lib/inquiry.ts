@@ -6,6 +6,7 @@ export const projects = ["Whole-home renovation","Pre-sale renovation","Renovati
 export const budgets = ["Under $50,000","$50,000 to $99,999","$100,000 to $149,999","$150,000 to $249,999","$250,000 or more","Still planning"] as const;
 export const timings = ["Exploring options","Within 90 days","3 to 6 months","6 months or later"] as const;
 const schema = z.object({
+  guide:z.enum(["Whole-home planning","Inherited home"]).optional(),
   name:z.string().trim().min(2).max(100),email:z.string().trim().email().max(200),phone:z.string().trim().max(30),
   zip:z.string().regex(/^\d{5}$/),role:z.enum(roles),project:z.enum(projects),budget:z.enum(budgets),
   timing:z.enum(timings),details:z.string().trim().min(10).max(2000),website:z.literal("")
@@ -14,7 +15,7 @@ export async function captureInquiry(db: PrismaClient, input: unknown, source: s
   const result = schema.safeParse(input);
   if (!result.success) return false;
   const v = result.data;
-  const notes = [v.email,v.phone,v.role,v.zip,v.budget,v.timing,v.details].filter(Boolean).join("\n");
+  const notes = [v.email,v.phone,v.role,v.zip,v.budget,v.timing,v.details,v.guide && "Inquiry page: "+v.guide].filter(Boolean).join("\n");
   const where = { organizationId: DEFAULT_ORG_ID, source, leadName:v.name, leadType:v.project, notes };
   const created = await db.$transaction(async tx => {
     // Serialize simultaneous retries of the same inquiry without persisting browser identifiers.

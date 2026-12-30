@@ -1,3 +1,4 @@
+import { guides, guideCss } from "@/lib/flipside-guides";
 import { intro, storyCss } from "@/lib/flipside-story";
 import { pages, footer, privateRequest } from "@/lib/flipside-pages";
 import { feature, viewer } from "@/lib/flipside-work";
@@ -48,12 +49,13 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const slug = url.searchParams.get("view") || "";
   const page = Object.hasOwn(pages,slug) ? pages[slug] : null;
+  const guide = Object.hasOwn(guides,slug);
   const data = page ? null : await brief();
   if(data && new URL(req.url).searchParams.get("brief")==="1") return new Response(report(data),{headers:{...headers,"X-Austin-Brief":"1","X-Robots-Tag":"noindex"}});
   return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="/brand/flipside-original.png"><title>${page ? page[0]+" | Flipside Renovations" : title}</title><meta name="description" content="${page?.[1] ?? description}"><link rel="canonical" href="${origin}${page?slug:"/"}">
 <meta property="og:title" content="${page ? page[0]+" | Flipside Renovations" : title}"><meta property="og:description" content="${page?.[1] ?? description}"><meta property="og:url" content="${origin}${page?slug:"/"}"><meta property="og:image" content="${origin}${slug==="/portfolio/austin-slab"?"/brand/work/slab-wide.webp":"/brand/austin-living.jpg"}">
-<script type="application/ld+json">${JSON.stringify(slug==="/about" ? {"@context":"https://schema.org","@type":"AboutPage",url:origin+"/about",name:"Meet Rick Broider",mainEntity:schema} : schema)}</script>
+<script type="application/ld+json">${JSON.stringify(slug==="/about" ? {"@context":"https://schema.org","@type":"AboutPage",url:origin+"/about",name:"Meet Rick Broider",mainEntity:schema} : guide ? {"@context":"https://schema.org","@type":"WebPage",name:guides[slug][0],url:origin+slug,description:guides[slug][1],about:{"@type":"Service",name:guides[slug][0],areaServed:"Austin, Texas",provider:schema}} : schema)}</script>
 <style>
 /* Hallmark · pre-emit critique: P5 H5 E4 S5 R4 V4 */
 :root{--ink:#161615;--paper:#fff;--subtle:#f2f1ec;--yellow:#ff0;--line:#aaa9a1;--font:Arial,Helvetica,sans-serif;--edge:clamp(20px,5.5vw,108px)}
@@ -69,42 +71,67 @@ section{padding:clamp(50px,6vw,110px) var(--edge)}.split,.hero,.photos,form{disp
 @media(max-width:860px){.hero,.split,#plan{grid-template-columns:minmax(0,1fr)}nav{display:none}.logo{width:94px}.hero article{padding:38px var(--edge)}.hero h1{font-size:clamp(42px,8vw,66px);max-width:16ch}.hero p{margin:18px 0 24px}.hero>img{aspect-ratio:1.78;height:auto}.intro{display:block;margin-bottom:24px}.intro p{margin-top:16px}#owners img{aspect-ratio:1.7}.split{gap:32px}.btn,header .btn,.actions a{font-size:14px}.btn{padding:13px 15px}small{margin-bottom:16px}}
 @media(max-width:560px){form{grid-template-columns:minmax(0,1fr)}.photos{grid-template-columns:minmax(0,1fr);gap:0}.logo{width:82px}figcaption{margin:7px 0 20px}#plan{gap:10px}.hero h1{font-size:clamp(37px,10vw,52px)}.actions a{font-size:13px}.actions{gap:14px}.hero .btn{padding:13px}footer{gap:10px}}
 ${reportCss}
-${workCss}${storyCss}</style></head><body>
+${workCss}${storyCss}${guideCss}</style></head><body>
 <header><a class="logo" href="/#" aria-label="Flipside Renovations home"><img src="/brand/flipside-original.png" alt="Flipside Renovations"></a>
 <nav aria-label="Main"><a href="/about">About us</a><a href="/portfolio">Portfolio</a><a href="/#owners">Remote owners</a><a href="/#brief">Austin today</a></nav>
-<a class="btn" href="/#plan">Plan my renovation</a></header>
-<main>${page ? `<section class="edition"><small><a href="/">Flipside Renovations</a> / ${slug.startsWith("/portfolio")?"Project archive":slug==="/about"?"About us":"Website"}</small><h1>${page[0]}</h1><p>${page[1]}</p>${page[2]}</section>${viewer}` : data ? `<section class="hero dark"><article><small>Austin, Texas &nbsp; / &nbsp; Veteran owned</small>
+<a class="btn" href="${guide?"#plan":"/#plan"}">Plan my renovation</a></header>
+<main>${page ? `<section class="edition"><small><a href="/">Flipside Renovations</a> / ${slug.startsWith("/portfolio")?"Project archive":slug==="/about"?"About us":guide?"Planning guide":"Website"}</small><h1>${page[0]}</h1><p>${page[1]}</p>${page[2]}</section>${viewer}` : data ? `<section class="hero dark"><article><small>Austin, Texas &nbsp; / &nbsp; Veteran owned</small>
 <h1>Whole-home renovations in Austin.</h1>
 <p>Remodeling your home or managing an inherited house from out of state? Our Austin design-build team sends weekly photos and gets your approval before changes begin.</p>
-<div class="actions"><a class="btn" href="/#plan">Plan my renovation</a><a href="/#work">See the work ↓</a></div></article>
+<div class="actions"><a class="btn" href="/#plan">Plan my renovation</a><a href="/#work">See the work ↓</a></div><p><a href="/austin-whole-home-remodel">What affects the cost of a remodel?</a></p></article>
 <img fetchpriority="high" src="/brand/austin-living.jpg" alt="Completed living room with a stone fireplace, wood floors and a kitchen pass-through"></section>
 ${feature}
 ${intro}
 <section id="owners" class="split"><img loading="lazy" src="/brand/austin-kitchen.jpg" alt="Finished open kitchen and dining area viewed from the adjoining living room">
 <article><small>For out-of-town owners</small><h2>Manage an Austin renovation from anywhere.</h2>
 <p>Start with a documented walkthrough. Weekly photos show what changed, what’s next and where we need your decision.</p>
-<details open><summary>How do I renovate an inherited house in Austin?</summary><p>Tell us who has access and who can approve work. We’ll document the condition of the house and help your family weigh repairs against a larger renovation.</p></details>
+<details open><summary>How do I renovate an inherited house in Austin?</summary><p>Tell us who has access and who can approve work. We’ll document the condition of the house and help your family weigh repairs against a larger renovation.</p><p><a href="/austin-inherited-home">Plan an inherited home renovation →</a></p></details>
 <details><summary>Which repairs should I make before selling?</summary><p>Share the listing window and your agent’s recommendations. We’ll separate necessary repairs from optional improvements and work backward from the target date.</p></details>
 <details><summary>Can you finish a stalled remodel?</summary><p>Bring the plans and inspection history. We’ll review what’s visible, flag unresolved questions and define what it will take to finish.</p></details>
 <details><summary>How do changes get approved?</summary><p>Review the price and schedule impact before approving a change. At handoff, keep your selections, project photos and warranty information together.</p></details></article></section>
 <section id="brief">${report(data)}</section><script>${behavior}</script>
-<section id="plan" class="split dark"><article><small>Start with the property</small><h2>What would you like to change?</h2><p>We focus on substantial renovations in Austin, generally starting at $50,000. Share the ZIP code and a few details so we can review fit before scheduling a walkthrough.</p><p>For an estate, please leave out financial records, access codes and personal documents.</p></article>
-<form method="post"><label>Name<input name="name" autocomplete="name" required minlength="2" maxlength="100"></label><label>Email<input name="email" type="email" autocomplete="email" required maxlength="200"></label>
-<label>Phone (optional)<input name="phone" type="tel" autocomplete="tel" maxlength="30"></label><label>Property ZIP<input name="zip" required inputmode="numeric" pattern="[0-9]{5}" maxlength="5"></label>
-<label>Your role<select name="role">${options(roles)}</select></label><label>Project<select name="project">${options(projects)}</select></label>
-<label>Budget range<select name="budget" required><option value="">Choose a range</option>${options(budgets)}</select></label><label>Ideal start<select name="timing">${options(timings)}</select></label>
-<label class="full">What needs work? Who can provide access?<textarea name="details" rows="4" minlength="10" maxlength="2000" required></textarea></label>
+` : ""}${!page || guide ? `<section id="plan" class="split dark"><article><small>Start with the property</small><h2>What would you like to change?</h2><p>We focus on substantial renovations in Austin, generally starting at $50,000. If you’re unsure about budget, choose “Still planning.”</p><p>After you submit, we’ll review the scope and timing and contact you about the next step. Leave out access codes, financial records and estate documents.</p></article>
+<form action="${isFlipside(req)?"/":"/austin"}" method="post">
+${guide?`<input type="hidden" name="guide" value="${slug==="/austin-inherited-home"?"Inherited home":"Whole-home planning"}">`:""}
+<fieldset id="property"><legend>1 of 2 · Your property</legend>
+<label>Property ZIP<input name="zip" required inputmode="numeric" pattern="[0-9]{5}" maxlength="5"></label>
+<label>Project<select name="project">${options(projects)}</select></label>
+<label>Budget range<select name="budget" required><option value="">Choose a range</option>${options(budgets)}</select></label>
+<label>Ideal start<select name="timing">${options(timings)}</select></label>
+<button type="button" hidden class="btn full" id="continue">Continue to contact details →</button></fieldset>
+<fieldset id="contact"><legend>2 of 2 · Your contact details</legend>
+<button type="button" id="back" hidden class="back full">← Edit property details</button>
+<label>Name<input name="name" autocomplete="name" required minlength="2" maxlength="100"></label><label>Email<input name="email" type="email" autocomplete="email" required maxlength="200"></label>
+<label>Phone (optional)<input name="phone" type="tel" autocomplete="tel" maxlength="30"></label>
+<label>Your role<select name="role" required><option value="">Choose your role</option>${options(roles)}</select></label>
+<label class="full">What needs work? Who can provide access?<textarea name="details" rows="4" minlength="10" maxlength="2000" required placeholder="Include at least 10 characters."></textarea></label>
 <input type="text" name="website" hidden style="display:none" tabindex="-1" autocomplete="off">
-<p class="full">Flipside Renovations will use these details to review and respond to your inquiry. Submitting does not book a visit. <a href="/privacy">Privacy notice</a></p><button class="btn full">Send my project details →</button><p class="full" role="status" id="feedback" tabindex="-1"></p></form>
+<p class="full">Flipside Renovations will use these details to review and respond to your inquiry. Submitting does not book a visit. <a href="/privacy">Privacy notice</a></p><button type="submit" class="btn full">Send my project details →</button></fieldset><p class="full" role="status" id="feedback" tabindex="-1"></p></form>
 <script>
-const form=document.querySelector('form'),feedback=document.querySelector('#feedback'),button=form.querySelector('button');
+const form=document.querySelector('form'),feedback=document.querySelector('#feedback'),button=form.querySelector('[type=submit]');
+const propertyStep=form.querySelector('#property'),contactStep=form.querySelector('#contact');
+const nextStep=form.querySelector('#continue'),backStep=form.querySelector('#back');
+function showContact(open){
+  propertyStep.hidden=open;
+  contactStep.hidden=contactStep.disabled=!open;
+  (open?contactStep:propertyStep).querySelector('input').focus();
+  form.scrollIntoView({block:'start'});
+}
+nextStep.hidden=backStep.hidden=false;
+contactStep.hidden=contactStep.disabled=true;
+nextStep.onclick=()=>{if(form.reportValidity())showContact(true)};
+backStep.onclick=()=>showContact(false);
+form.addEventListener('keydown',e=>{
+  if(e.key==='Enter' && e.target.name==='zip'){e.preventDefault();nextStep.click()}
+});
 form.addEventListener('submit',async e=>{
   e.preventDefault();
+  if(contactStep.hidden){nextStep.click();return}
   if(button.disabled)return;
-  button.disabled=true;
+  button.disabled=backStep.disabled=true;
   feedback.textContent='Sending your project details…';
   try{
-    const response=await fetch(location.pathname,{method:'POST',body:new URLSearchParams(new FormData(form))});
+    const response=await fetch(form.action,{method:'POST',body:new URLSearchParams(new FormData(form))});
     if(response.ok && !response.redirected){
       form.reset();
       feedback.textContent='Thank you. Flipside received your project details. We’ll review your plans and follow up using the contact information you shared.';
@@ -112,9 +139,9 @@ form.addEventListener('submit',async e=>{
       form.replaceChildren(feedback);
     }else{
       feedback.textContent=response.status===429?'Please wait ten minutes before trying again.':response.status===400?'Check your email, five-digit ZIP and project description. Include at least ten characters.':'We couldn’t save your details. Please try again.';
-      button.disabled=false;
+      button.disabled=backStep.disabled=false;
     }
-  }catch{feedback.textContent='Check your connection and try again. Your details are still here.';button.disabled=false;}
+  }catch{feedback.textContent='Check your connection and try again. Your details are still here.';button.disabled=backStep.disabled=false;}
   feedback.focus();
 });
 </script></section>` : ""}</main>
