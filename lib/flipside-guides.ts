@@ -1,9 +1,11 @@
+import {estimator} from "./flipside-estimator";
 export const guides: Record<string,[string,string,string]> = {
+  "/austin-renovation-estimator": estimator,
   "/austin-whole-home-remodel": [
     "Planning a whole-home remodel in Austin",
     "Flipside takes on Austin renovations generally starting at $50,000. The first budget decision is which parts of the house need to change together.",
     `<div class="guide"><article>
-    <h2>What changes the cost?</h2>
+    <h2>What changes the cost?</h2><p><a href="/austin-renovation-estimator">Estimate my renovation budget →</a></p>
     <p>Two kitchens can look nearly identical when finished. Keep the sink under the window and you may be able to use the existing drain. Move it to an island in a slab home and the work can extend through the floor.</p>
     <p>Compare proposals room by room. Ask whether each includes demolition, access to plumbing, repairs to surrounding finishes and material allowances. A lower total can leave you paying separately to put the room back together.</p>
     <h2>What should happen first?</h2>
@@ -19,7 +21,7 @@ export const guides: Record<string,[string,string,string]> = {
     "Renovating an inherited home in Austin",
     "Managing an Austin house from out of state? Start with a documented walkthrough, a local access contact and one person authorized to approve the work.",
     `<div class="guide"><article>
-    <h2>Repair, renovate or sell as-is?</h2>
+    <h2>Repair, renovate or sell as-is?</h2><p><a href="/austin-renovation-estimator">Compare selling now with renovating first →</a></p>
     <p>Start with what happens to the house next. If the family is undecided, ask for a room-by-room record of the current condition before choosing finishes.</p>
     <dl><dt>Preparing to sell</dt><dd>Ask your agent which issues buyers are likely to raise. Compare the cost and time of targeted repairs with a larger remodel and the option of listing now.</dd>
     <dt>Keeping the home</dt><dd>Describe who will live there and when. Consider layout, access and aging systems together so a later plumbing change doesn’t undo a new floor.</dd>

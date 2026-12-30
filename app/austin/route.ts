@@ -1,3 +1,5 @@
+import { planningRange } from "@/lib/flipside-range";
+import { estimateCss } from "@/lib/flipside-estimator";
 import { guides, guideCss } from "@/lib/flipside-guides";
 import { intro, storyCss } from "@/lib/flipside-story";
 import { pages, footer, privateRequest } from "@/lib/flipside-pages";
@@ -24,13 +26,25 @@ export async function POST(req: Request) {
   if (!host || req.headers.get("origin") !== "https://"+host || !req.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded")) return new Response(null,{status:403});
   if (Number(req.headers.get("content-length") ?? Infinity)>16000) return new Response(null,{status:413});
   const key = createHash("sha256").update(req.headers.get("x-real-ip") || req.headers.get("x-forwarded-for")?.split(",").at(-1) || "unknown").digest("hex");
+  const form = await req.formData();
+  if(form.get("intent")==="range"){
+    const bucket="range:"+key;
+    const times=attempts.get(bucket)?.filter(t=>Date.now()-t<60000)??[];
+    if(times.length>=30)return new Response(null,{status:429});
+    if(attempts.size>5000)attempts.delete(attempts.keys().next().value!);
+    attempts.set(bucket,[...times,Date.now()]);
+    let input:unknown;
+    try{input=JSON.parse(String(form.get("input")))}catch{return new Response(null,{status:400})}
+    const result=planningRange(input);
+    return result?Response.json(result,{headers:{"Cache-Control":"no-store","X-Robots-Tag":"noindex"}}):new Response(null,{status:400});
+  }
   const recent = (attempts.get(key)??[]).filter(t=>Date.now()-t<600000);
   if (recent.length>=6) return new Response("Please try again in ten minutes.",{status:429});
   if (attempts.size>5000) attempts.delete(attempts.keys().next().value!);
   attempts.set(key,[...recent,Date.now()]);
-  const form = await req.formData();
+
   if(form.get("intent")==="private") return privateRequest(form);
-  const result = await captureInquiry(prisma, Object.fromEntries(form), source, async () => {
+  const result = await captureInquiry(prisma, Object.fromEntries(form), source, async (_id,receiptTo) => {
     const to = process.env.FLIPSIDE_INQUIRY_ALERT;
     if (!to) throw new Error("Alert address missing");
     const result = await sendEmail({
@@ -38,7 +52,16 @@ export async function POST(req: Request) {
       text: "A new Austin project inquiry is in RenoTrack360. Open Leads and expand Austin inquiry.\nhttps://www.renotrack360.com/leads",
       html: '<p>A new Austin project inquiry is in RenoTrack360.</p><p><a href="https://www.renotrack360.com/leads">Open Leads</a> and expand Austin inquiry.</p>'
     });
-    if (!result.sent) throw new Error("Email unavailable");
+    if(!result.sent)console.error("Staff alert failed",_id);
+    if(receiptTo){
+      const receiptKey="receipt:"+createHash("sha256").update(receiptTo.toLowerCase()).digest("hex");
+      if((attempts.get(receiptKey)?.[0]??0)>Date.now()-86400000)return;
+      attempts.set(receiptKey,[Date.now()]);
+      const receipt=await sendEmail({to:receiptTo, subject:"Flipside received your Austin renovation inquiry",
+        text:"Thank you for sharing your project with Flipside Renovations. We’ll review the location, scope and timing before contacting you. No visit or call is booked yet. Please keep access codes and personal documents out of email. If you didn’t submit this request, no action is needed."});
+      if(!receipt.sent)console.error("Inquiry receipt failed",_id);
+    }
+
   }).catch(()=>"error");
   if (result==="error") return new Response("We could not save your request. Go back and try again.",{status:503});
   if (!result) return new Response("Check the email, five-digit ZIP and project details. Go back to correct them.",{status:400});
@@ -49,6 +72,7 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const slug = url.searchParams.get("view") || "";
   const page = Object.hasOwn(pages,slug) ? pages[slug] : null;
+  const calculator=slug==="/austin-renovation-estimator";
   const guide = Object.hasOwn(guides,slug);
   const data = page ? null : await brief();
   if(data && new URL(req.url).searchParams.get("brief")==="1") return new Response(report(data),{headers:{...headers,"X-Austin-Brief":"1","X-Robots-Tag":"noindex"}});
@@ -71,14 +95,16 @@ section{padding:clamp(50px,6vw,110px) var(--edge)}.split,.hero,.photos,form{disp
 @media(max-width:860px){.hero,.split,#plan{grid-template-columns:minmax(0,1fr)}nav{display:none}.logo{width:94px}.hero article{padding:38px var(--edge)}.hero h1{font-size:clamp(42px,8vw,66px);max-width:16ch}.hero p{margin:18px 0 24px}.hero>img{aspect-ratio:1.78;height:auto}.intro{display:block;margin-bottom:24px}.intro p{margin-top:16px}#owners img{aspect-ratio:1.7}.split{gap:32px}.btn,header .btn,.actions a{font-size:14px}.btn{padding:13px 15px}small{margin-bottom:16px}}
 @media(max-width:560px){form{grid-template-columns:minmax(0,1fr)}.photos{grid-template-columns:minmax(0,1fr);gap:0}.logo{width:82px}figcaption{margin:7px 0 20px}#plan{gap:10px}.hero h1{font-size:clamp(37px,10vw,52px)}.actions a{font-size:13px}.actions{gap:14px}.hero .btn{padding:13px}footer{gap:10px}}
 ${reportCss}
-${workCss}${storyCss}${guideCss}</style></head><body>
+${workCss}${storyCss}${guideCss}${calculator?estimateCss:""}
+#plan .check{display:flex;align-items:center;gap:10px}#plan .check input{width:20px;height:20px;margin:0;padding:0}
+</style></head><body>
 <header><a class="logo" href="/#" aria-label="Flipside Renovations home"><img src="/brand/flipside-original.png" alt="Flipside Renovations"></a>
 <nav aria-label="Main"><a href="/about">About us</a><a href="/portfolio">Portfolio</a><a href="/#owners">Remote owners</a><a href="/#brief">Austin today</a></nav>
 <a class="btn" href="${guide?"#plan":"/#plan"}">Plan my renovation</a></header>
-<main>${page ? `<section class="edition"><small><a href="/">Flipside Renovations</a> / ${slug.startsWith("/portfolio")?"Project archive":slug==="/about"?"About us":guide?"Planning guide":"Website"}</small><h1>${page[0]}</h1><p>${page[1]}</p>${page[2]}</section>${viewer}` : data ? `<section class="hero dark"><article><small>Austin, Texas &nbsp; / &nbsp; Veteran owned</small>
+<main>${page ? `<section class="edition"><small><a href="/">Flipside Renovations</a> / ${slug.startsWith("/portfolio")?"Project archive":slug==="/about"?"About us":calculator?"Planning tools":guide?"Planning guide":"Website"}</small><h1>${page[0]}</h1><p>${page[1]}</p>${page[2]}</section>${viewer}` : data ? `<section class="hero dark"><article><small>Austin, Texas &nbsp; / &nbsp; Veteran owned</small>
 <h1>Whole-home renovations in Austin.</h1>
 <p>Remodeling your home or managing an inherited house from out of state? Our Austin design-build team sends weekly photos and gets your approval before changes begin.</p>
-<div class="actions"><a class="btn" href="/#plan">Plan my renovation</a><a href="/#work">See the work ↓</a></div><p><a href="/austin-whole-home-remodel">What affects the cost of a remodel?</a></p></article>
+<div class="actions"><a class="btn" href="/#plan">Plan my renovation</a><a href="/#work">See the work ↓</a></div><p><a href="/austin-renovation-estimator">Estimate my renovation budget →</a></p></article>
 <img fetchpriority="high" src="/brand/austin-living.jpg" alt="Completed living room with a stone fireplace, wood floors and a kitchen pass-through"></section>
 ${feature}
 ${intro}
@@ -92,7 +118,8 @@ ${intro}
 <section id="brief">${report(data)}</section><script>${behavior}</script>
 ` : ""}${!page || guide ? `<section id="plan" class="split dark"><article><small>Start with the property</small><h2>What would you like to change?</h2><p>We focus on substantial renovations in Austin, generally starting at $50,000. If you’re unsure about budget, choose “Still planning.”</p><p>After you submit, we’ll review the scope and timing and contact you about the next step. Leave out access codes, financial records and estate documents.</p></article>
 <form action="${isFlipside(req)?"/":"/austin"}" method="post">
-${guide?`<input type="hidden" name="guide" value="${slug==="/austin-inherited-home"?"Inherited home":"Whole-home planning"}">`:""}
+${guide?`<input type="hidden" name="guide" value="${calculator?"Estimator":slug==="/austin-inherited-home"?"Inherited home":"Whole-home planning"}">`:""}
+${calculator?'<input type="hidden" name="estimate"><p class="full" id="attached"></p>':""}
 <fieldset id="property"><legend>1 of 2 · Your property</legend>
 <label>Property ZIP<input name="zip" required inputmode="numeric" pattern="[0-9]{5}" maxlength="5"></label>
 <label>Project<select name="project">${options(projects)}</select></label>
@@ -105,10 +132,17 @@ ${guide?`<input type="hidden" name="guide" value="${slug==="/austin-inherited-ho
 <label>Phone (optional)<input name="phone" type="tel" autocomplete="tel" maxlength="30"></label>
 <label>Your role<select name="role" required><option value="">Choose your role</option>${options(roles)}</select></label>
 <label class="full">What needs work? Who can provide access?<textarea name="details" rows="4" minlength="10" maxlength="2000" required placeholder="Include at least 10 characters."></textarea></label>
+<label class="full">Preferred call window (Central time)<select name="callWindow"><option value="">Email me first</option><option value="Morning">Weekday morning</option><option value="Afternoon">Weekday afternoon</option></select></label>
+<label class="full check"><input name="receipt" type="checkbox" value="yes">Email me a confirmation</label>
 <input type="text" name="website" hidden style="display:none" tabindex="-1" autocomplete="off">
 <p class="full">Flipside Renovations will use these details to review and respond to your inquiry. Submitting does not book a visit. <a href="/privacy">Privacy notice</a></p><button type="submit" class="btn full">Send my project details →</button></fieldset><p class="full" role="status" id="feedback" tabindex="-1"></p></form>
 <script>
-const form=document.querySelector('form'),feedback=document.querySelector('#feedback'),button=form.querySelector('[type=submit]');
+const form=document.querySelector('#plan form'),feedback=document.querySelector('#feedback'),button=form.querySelector('[type=submit]');
+form.elements.callWindow.onchange=()=>{
+  const phone=form.elements.phone;
+  phone.required=!!form.elements.callWindow.value;
+  phone.parentElement.firstChild.textContent=phone.required?"Phone for requested call":"Phone (optional)";
+};
 const propertyStep=form.querySelector('#property'),contactStep=form.querySelector('#contact');
 const nextStep=form.querySelector('#continue'),backStep=form.querySelector('#back');
 function showContact(open){
