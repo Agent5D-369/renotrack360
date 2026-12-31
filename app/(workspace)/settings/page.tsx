@@ -441,11 +441,11 @@ export default async function SettingsPage() {
         <form action={updateSmtpSettings} className="mt-5 grid gap-4 sm:grid-cols-2">
           <div className="grid gap-1">
             <label className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Your name (shown on emails)</label>
-            <input name="smtpFromName" type="text" defaultValue={org.smtpFromName ?? ""} placeholder="Marcus Webb" className="h-10 rounded-md border border-border px-3 text-sm outline-none focus:ring-2 focus:ring-primary" />
+            <input name="smtpFromName" type="text" defaultValue={org.smtpFromName ?? ""} placeholder="Your name" className="h-10 rounded-md border border-border px-3 text-sm outline-none focus:ring-2 focus:ring-primary" />
           </div>
           <div className="grid gap-1">
             <label className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Gmail address</label>
-            <input name="smtpFromEmail" type="email" defaultValue={org.smtpFromEmail ?? ""} placeholder="marcus@gmail.com" className="h-10 rounded-md border border-border px-3 text-sm outline-none focus:ring-2 focus:ring-primary" />
+            <input name="smtpFromEmail" type="email" defaultValue={org.smtpFromEmail ?? ""} placeholder="name@example.com" className="h-10 rounded-md border border-border px-3 text-sm outline-none focus:ring-2 focus:ring-primary" />
           </div>
           <div className="grid gap-1 sm:col-span-2">
             <label className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Gmail App Password <span className="font-normal normal-case text-muted-foreground">(16 characters — not your real password)</span></label>

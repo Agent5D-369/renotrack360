@@ -28,6 +28,7 @@ export default async function EstimateDetailPage({ params }: { params: Promise<{
     }
   });
   if (!estimate) notFound();
+  const assessment=await prisma.planningPass.findFirst({where:{creditedTo:estimate.id,paid:{not:null},lead:{organizationId:actor.organizationId}}});
 
   const readiness = [
     ["Scope clarity", estimate.scopeClarity],
@@ -37,6 +38,7 @@ export default async function EstimateDetailPage({ params }: { params: Promise<{
 
   return (
     <>
+      {assessment&&<Panel className="mb-4 p-4">Assessment credit {money(assessment.fee/100)} · After credit {money(Number(estimate.total)-assessment.fee/100)} before other payments. Apply once when invoicing.</Panel>}
       <PageHeader title={estimate.estimateNumber} body="Estimate readiness, confidence, client tracking, and follow-up assistance." actionHref={`/estimates/${estimate.id}/edit`} actionLabel="Edit estimate" />
       <Panel className="mb-5 p-4"><h2 className="font-semibold">Reviewed contract and client acceptance</h2><p className="mt-1 text-sm">Bind the exact client-facing scope, complete document and retained gross-margin price before requesting acceptance or creating a job.</p><Link className="mt-3 inline-block font-semibold text-primary underline" href={`/estimates/${estimate.id}/acceptance`}>Review and issue proposal →</Link></Panel>
       <div className="grid gap-4 md:grid-cols-3">

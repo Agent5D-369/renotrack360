@@ -129,7 +129,7 @@ header{gap:clamp(14px,2vw,36px)}
 @media(max-width:860px){.hero{grid-template-columns:1fr;min-height:0}.hero article{padding:32px var(--edge)}.hero h1{font-size:clamp(36px,8.8vw,56px)}.hero small{font-size:10px;letter-spacing:.06em}.tour{aspect-ratio:1.75}.tour span{bottom:12px;left:12px}.hero p{margin:16px 0 20px}.hero .actions{gap:8px}.hero .actions a{display:grid;place-items:center;flex:1}.logo{width:72px}.voice{font-size:15px}}
 @media(max-width:480px){header{flex-wrap:wrap;gap:8px}header .btn{font-size:12px;min-height:40px;padding:8px}.logo{width:60px}header .voice{font-size:13px}}
 @media(max-width:365px){.hero .actions a{flex-basis:100%}header:has(.btn) .voice{display:none}}
-</style></head><body>
+body>header{position:sticky;top:0;z-index:40;background:#161616;box-shadow:0 3px 14px #0002}html{scroll-padding-top:clamp(100px,12vw,168px)}@media(max-width:700px){html{scroll-padding-top:146px}}@media print{body>header{position:static}}</style></head><body>
 <header><a class="logo" href="/#" aria-label="Flipside Renovations home"><img src="/brand/flipside-original.png" alt="Flipside Renovations"></a>
 <nav aria-label="Main"><a href="/about">About us</a><a href="/portfolio">Portfolio</a><a href="/#owners">Remote owners</a><a href="/#brief">Austin today</a></nav>
 <a class="voice" href="tel:+17277553547" aria-label="Call Flipside at 727 755 3547">(727) 755-3547</a>

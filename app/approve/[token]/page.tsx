@@ -214,7 +214,7 @@ export default function ApprovePage() {
             className="h-11 w-full rounded-md border border-border px-3 text-sm outline-none focus:ring-2 focus:ring-[#183d29]"
           />
           {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
-          <label className="mt-3 flex items-start gap-2 text-sm"><input type="checkbox" checked={reviewed} onChange={event => setReviewed(event.target.checked)} className="mt-1" />{data.approvalType === "ESTIMATE" ? "I reviewed the complete proposal PDF and the scope, exclusions, allowances, price, payment schedule, warranty and schedule assumptions shown above." : "I reviewed the scope, price change and time impact shown above."}</label>
+          <label className="mt-3 flex items-start gap-2 text-sm"><input type="checkbox" checked={reviewed} onChange={event => setReviewed(event.target.checked)} className="mt-1" />{data.approvalType === "ESTIMATE" ? "I understand that choosing Approve with my typed name is my electronic signature on this proposal. I reviewed the complete proposal PDF and the scope, exclusions, allowances, price, payment schedule, warranty and schedule assumptions shown above." : "I reviewed the scope, price change and time impact shown above."}</label>
           <p className="mt-3 text-xs text-muted-foreground">{data.scheduleNote}</p>
           <p className="mt-2 text-xs text-muted-foreground">Link expires {new Date(data.expiresAt).toLocaleDateString()}.</p>
           <p className="mt-3 text-xs text-muted-foreground">
@@ -237,7 +237,7 @@ export default function ApprovePage() {
             disabled={submitting}
             className="h-12 rounded-xl bg-[#183d29] text-sm font-black text-white transition hover:bg-[#1e4d35] disabled:opacity-50"
           >
-            {submitting ? "Saving..." : "Approve"}
+            {submitting ? "Saving..." : data.approvalType==="ESTIMATE"?"Approve and sign":"Approve"}
           </button>
         </div>
       </div>

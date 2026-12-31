@@ -1,3 +1,4 @@
+import { LeadPlanning } from "@/components/lead-planning";
 import { requireStaffPage } from "@/lib/staff-access";
 import { convertQuoteToJob, deleteLead } from "@/app/actions";
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
@@ -47,6 +48,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
         <p className="mt-2 text-sm text-muted-foreground">{lead.nextAction ?? "No next action set."}</p>
         <p className="mt-2 text-sm">Follow-up: {dateShort(lead.followUpDate)}</p>
       </Panel>
+      <LeadPlanning id={id} org={actor.organizationId}/>
     </>
   );
 }

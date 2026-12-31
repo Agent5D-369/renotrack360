@@ -150,7 +150,7 @@ async function main() {
     update: { organizationId: org.id },
     create: {
       email,
-      name: "Marcus Webb",
+      name: "Workspace owner",
       role: "OWNER",
       organizationId: org.id,
       passwordHash: await bcrypt.hash(password, 10)

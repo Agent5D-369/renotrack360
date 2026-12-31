@@ -1,3 +1,4 @@
+import { reconcile } from "@/lib/planning";
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { prisma } from "@/lib/prisma";
@@ -83,6 +84,7 @@ export async function POST(request: Request) {
   switch (event.type) {
     case "checkout.session.completed": {
       const session = event.data.object as Stripe.Checkout.Session;
+      if(session.metadata?.planningPass)await reconcile(session);
       if (session.subscription && session.metadata?.orgId) {
         const sub = await stripe.subscriptions.retrieve(String(session.subscription));
         await updateSubscription(sub);

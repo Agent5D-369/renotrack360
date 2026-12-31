@@ -829,7 +829,39 @@ model Property {
   updatedAt          DateTime    @updatedAt
 }
 
+model PlanningPass {
+  id String @id @default(cuid())
+  leadId String
+  lead Lead @relation(fields:[leadId], references:[id], onDelete: Restrict)
+  kind String
+  scope String
+  createdBy String
+  createdAt DateTime @default(now())
+  expires DateTime
+  closed Boolean @default(false)
+  slots String[]
+  booked DateTime? @unique
+  fee Int @default(0)
+  checkout String? @unique
+  paid DateTime?
+  creditedTo String? @unique
+  entries PlanningEntry[]
+  @@index([leadId])
+}
+
+model PlanningEntry {
+  id String @id @default(cuid())
+  passId String
+  pass PlanningPass @relation(fields:[passId], references:[id], onDelete: Restrict)
+  createdAt DateTime @default(now())
+  kind String
+  detail String
+  fileKey String? @unique
+  mime String?
+}
+
 model Lead {
+  planningPasses PlanningPass[]
   id                String      @id @default(cuid())
   organizationId    String
   organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)

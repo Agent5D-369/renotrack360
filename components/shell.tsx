@@ -37,7 +37,7 @@ export async function AppShell({ children, uiMode = "POWER" }: { children: React
       <Suspense><NavigationProgressIsland /></Suspense>
 
       {/* Desktop sidebar */}
-      <aside className="hidden border-r border-border text-white lg:block lg:min-h-screen" style={{ backgroundColor: sidebarBg }}>
+      <aside className="hidden border-r border-border text-white lg:block lg:sticky lg:top-0 lg:self-start lg:h-dvh lg:overflow-y-auto" style={{ backgroundColor: sidebarBg }}>
         {/* Logo / brand */}
         <div className="flex min-h-24 items-center gap-3 border-b border-white/10 px-4 py-3">
           <div className="min-w-0"><p className="text-xl font-bold tracking-tight">RenoTrack360</p><p className="mt-1 text-xs text-white/70">{org?.name ?? "Company workspace"}</p></div>
@@ -71,7 +71,7 @@ export async function AppShell({ children, uiMode = "POWER" }: { children: React
                 Admin
               </Link>
             )}
-            <span className="hidden text-muted-foreground md:block">{session?.user?.name ?? "Owner"}</span>
+            <span className="hidden text-muted-foreground md:block">{actor.name ?? "Owner"}</span>
             <Link href="/api/auth/signout" className="text-muted-foreground hover:text-foreground">
               Sign out
             </Link>
