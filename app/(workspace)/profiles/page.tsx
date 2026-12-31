@@ -5,7 +5,7 @@ import { StatusPill } from "@/components/status-pill";
 import { profileScore } from "@/lib/calculations";
 import { dateShort } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
-import type { Prisma } from "@prisma/client";
+import { ProfileType, type Prisma } from "@prisma/client";
 import { profileInOrganization, serviceTagInOrganization } from "@/lib/company-scope";
 
 const KIND_FILTERS = [
@@ -15,10 +15,10 @@ const KIND_FILTERS = [
 ] as const;
 
 const TYPE_FILTERS = [
-  { label: "Clients", type: "CLIENT" },
-  { label: "Vendors", type: "VENDOR" },
-  { label: "Subs", type: "SUBCONTRACTOR" },
-  { label: "Realtors", type: "REALTOR" },
+  { label: "Clients", type: "CURRENT_CLIENT" },
+  { label: "Vendors and subs", type: "VENDOR_SUBCONTRACTOR" },
+  { label: "Trade applications", type: "APPLICANTS" },
+  { label: "Realtors", type: "AGENT" },
   { label: "Investors", type: "INVESTOR" },
   { label: "Attorneys", type: "ATTORNEY" },
 ] as const;
@@ -33,7 +33,13 @@ export default async function ContactsPage({
 
   const where: Prisma.ProfileWhereInput = {};
   if (kind) where.profileKind = kind as Prisma.ProfileWhereInput["profileKind"];
-  if (type) where.profileType = type as Prisma.ProfileWhereInput["profileType"];
+  if (type === "APPLICANTS") {
+    where.profileType="VENDOR_SUBCONTRACTOR";
+    where.source="Flipside trade application";
+  } else if(type==="SUBCONTRACTOR"||type==="VENDOR") where.profileType="VENDOR_SUBCONTRACTOR";
+  else if(type==="CLIENT") where.profileType="CURRENT_CLIENT";
+  else if(type==="REALTOR") where.profileType="AGENT";
+  else if(type && Object.hasOwn(ProfileType,type)) where.profileType=type as ProfileType;
 
   const profiles = await prisma.profile.findMany({
     where: profileInOrganization(actor.organizationId, { AND: [where, {
@@ -88,7 +94,7 @@ export default async function ContactsPage({
       </div>
 
       <DataTable
-        title={type ? `${type.charAt(0) + type.slice(1).toLowerCase().replace("_", " ")}s` : kind === "PERSON" ? "People" : kind === "ORGANIZATION" ? "Companies and Orgs" : "Contacts"}
+        title={type==="APPLICANTS"?"Trade applications":type==="VENDOR_SUBCONTRACTOR"?"Vendors and subs":type ? `${type.charAt(0) + type.slice(1).toLowerCase().replace("_", " ")}s` : kind === "PERSON" ? "People" : kind === "ORGANIZATION" ? "Companies and Orgs" : "Contacts"}
         actionHref="/profiles/new"
         actionLabel="New contact"
         detailBasePath="/profiles"
@@ -103,8 +109,8 @@ export default async function ContactsPage({
           { header: "Kind", cell: (row) => <StatusPill value={row.profileKind} /> },
           { header: "Type", cell: (row) => <StatusPill value={row.profileType} /> },
           { header: "Company", cell: (row) => row.companyProfile?.profileName ?? row.companyName ?? "Independent" },
-          { header: "Services", cell: (row) => row.serviceTags.slice(0, 3).map((tag) => tag.serviceTag.name).join(", ") || "-" },
-          { header: "Score", cell: (row) => profileScore(row) },
+          { header: "Services", cell: (row) => row.source==="Flipside trade application" ? row.notes?.split("\n")[0] : row.serviceTags.slice(0, 3).map((tag) => tag.serviceTag.name).join(", ") || "-" },
+          { header: type==="APPLICANTS"?"Onboarding":"Score", cell: (row) => type==="APPLICANTS"?<StatusPill value={row.vendorOnboardingStatus}/>:profileScore(row) },
           { header: "Next follow-up", cell: (row) => dateShort(row.nextFollowUp) }
         ]}
       />

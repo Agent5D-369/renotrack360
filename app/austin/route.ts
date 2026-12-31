@@ -1,3 +1,4 @@
+import { captureTrade } from "@/lib/flipside-trades";
 import { planningRange } from "@/lib/flipside-range";
 import { estimateCss } from "@/lib/flipside-estimator";
 import { guides, guideCss } from "@/lib/flipside-guides";
@@ -43,6 +44,16 @@ export async function POST(req: Request) {
   if (attempts.size>5000) attempts.delete(attempts.keys().next().value!);
   attempts.set(key,[...recent,Date.now()]);
 
+  if(form.get("intent")==="trade"){
+    const ok=await captureTrade(prisma,Object.fromEntries(form),async()=>{
+      const to=process.env.FLIPSIDE_INQUIRY_ALERT;
+      if(!to)throw Error("Missing recipient");
+      const result=await sendEmail({to,subject:"New Austin trade application",text:"Review this unverified applicant in RenoTrack360. https://www.renotrack360.com/profiles?type=APPLICANTS"});
+      if(!result.sent)throw Error("Delivery failed");
+    }).catch(()=>null);
+    const message=ok?"Trade application received. We’ll review your experience and availability.":ok===null?"Unable to save. Go back and try again.":"Go back and check each field, including ten phone digits and a work example of at least 20 characters.";
+    return new Response(`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Trade application</title><main style="max-width:36rem;margin:12vh auto;padding:24px;font:18px/1.5 Arial"><h1>Flipside trade partners</h1><p>${message}</p><a href="/austin-trade-partners">Trade partners</a></main></html>`,{status:ok?200:ok===null?503:400,headers:{...headers,"X-Robots-Tag":"noindex"}});
+  }
   if(form.get("intent")==="private") return privateRequest(form);
   const result = await captureInquiry(prisma, Object.fromEntries(form), source, async (_id,receiptTo) => {
     const to = process.env.FLIPSIDE_INQUIRY_ALERT;
@@ -122,8 +133,8 @@ header{gap:clamp(14px,2vw,36px)}
 <header><a class="logo" href="/#" aria-label="Flipside Renovations home"><img src="/brand/flipside-original.png" alt="Flipside Renovations"></a>
 <nav aria-label="Main"><a href="/about">About us</a><a href="/portfolio">Portfolio</a><a href="/#owners">Remote owners</a><a href="/#brief">Austin today</a></nav>
 <a class="voice" href="tel:+17277553547" aria-label="Call Flipside at 727 755 3547">(727) 755-3547</a>
-${page?`<a class="btn" href="${guide?"#plan":"/#plan"}">Plan my renovation</a>`:""}</header>
-<main>${page ? `<section class="edition"><small><a href="/">Flipside Renovations</a> / ${slug.startsWith("/portfolio")?"Project archive":slug==="/about"?"About us":calculator?"Planning tools":guide?"Planning guide":"Website"}</small><h1>${page[0]}</h1><p>${page[1]}</p>${page[2]}</section>${viewer}` : data ? `<section class="hero dark"><article>
+${page?`<a class="btn" href="${slug==="/austin-trade-partners"?"#apply":guide?"#plan":"/#plan"}">${slug==="/austin-trade-partners"?"Apply to work with us":"Plan my renovation"}</a>`:""}</header>
+<main>${page ? `<section class="edition"><small><a href="/">Flipside Renovations</a> / ${slug.startsWith("/portfolio")?"Project archive":slug==="/about"?"About us":slug==="/austin-trade-partners"?"Trade partners":calculator?"Planning tools":guide?"Planning guide":"Website"}</small><h1>${page[0]}</h1><p>${page[1]}</p>${page[2]}</section>${viewer}` : data ? `<section class="hero dark"><article>
 <small>Whole-home remodeling &nbsp; / &nbsp; Veteran-owned</small>
 <h1>Renovate your Austin home from anywhere.</h1>
 <p>Whether it’s your home or one you inherited, see progress every week in photos. You approve changes to cost and timing before the work begins.</p>
