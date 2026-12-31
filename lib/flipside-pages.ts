@@ -1,4 +1,4 @@
-import { tradePage } from "./flipside-trades";
+import { tradePage, fieldPage } from "./flipside-trades";
 import { guides } from "./flipside-guides";
 import { story } from "./flipside-story";
 import { z } from "zod";
@@ -11,6 +11,7 @@ export const pages:Record<string,[string,string,string]>={
  ...work,
  ...guides,
  "/austin-trade-partners":tradePage,
+ "/austin-field-superintendent":fieldPage,
  "/about":story,
  "/privacy":["Privacy notice","How Flipside Renovations LLC handles website inquiries, browser preferences and project photographs.",
  `<p>${date}</p><h3>Project inquiries</h3><p>We use your name, contact details, property ZIP, inquiry page, role, project description, budget range and timing to assess the work and respond. We store inquiries in RenoTrack360 and send a private email alert. Please omit access codes, financial records and estate paperwork.</p>

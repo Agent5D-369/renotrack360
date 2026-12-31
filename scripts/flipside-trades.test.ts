@@ -21,3 +21,11 @@ test("application validation, unverified status, duplicate alert suppression",as
   assert.equal(rows[0].profileType,"VENDOR_SUBCONTRACTOR");
   assert.equal(rows[0].clientStatus,"NOT_CLIENT");
 });
+
+test("lead and relief roles have separate application paths",async()=>{
+ const {fieldPage}=await import("../lib/flipside-trades");
+ for(const role of ["Field superintendent","Backup field superintendent","Field superintendent (either role)"]){
+  assert.ok(fieldPage[2].includes("<option>"+role+"</option>"));
+ }
+ assert.ok(!fieldPage[2].includes("<option>Electrical</option>"));
+});

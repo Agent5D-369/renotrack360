@@ -133,8 +133,8 @@ header{gap:clamp(14px,2vw,36px)}
 <header><a class="logo" href="/#" aria-label="Flipside Renovations home"><img src="/brand/flipside-original.png" alt="Flipside Renovations"></a>
 <nav aria-label="Main"><a href="/about">About us</a><a href="/portfolio">Portfolio</a><a href="/#owners">Remote owners</a><a href="/#brief">Austin today</a></nav>
 <a class="voice" href="tel:+17277553547" aria-label="Call Flipside at 727 755 3547">(727) 755-3547</a>
-${page?`<a class="btn" href="${slug==="/austin-trade-partners"?"#apply":guide?"#plan":"/#plan"}">${slug==="/austin-trade-partners"?"Apply to work with us":"Plan my renovation"}</a>`:""}</header>
-<main>${page ? `<section class="edition"><small><a href="/">Flipside Renovations</a> / ${slug.startsWith("/portfolio")?"Project archive":slug==="/about"?"About us":slug==="/austin-trade-partners"?"Trade partners":calculator?"Planning tools":guide?"Planning guide":"Website"}</small><h1>${page[0]}</h1><p>${page[1]}</p>${page[2]}</section>${viewer}` : data ? `<section class="hero dark"><article>
+${page?`<a class="btn" href="${(slug==="/austin-trade-partners"||slug==="/austin-field-superintendent")?"#apply":guide?"#plan":"/#plan"}">${(slug==="/austin-trade-partners"||slug==="/austin-field-superintendent")?"Apply to work with us":"Plan my renovation"}</a>`:""}</header>
+<main>${page ? `<section class="edition"><small><a href="/">Flipside Renovations</a> / ${slug.startsWith("/portfolio")?"Project archive":slug==="/about"?"About us":(slug==="/austin-trade-partners"||slug==="/austin-field-superintendent")?"Trade partners":calculator?"Planning tools":guide?"Planning guide":"Website"}</small><h1>${page[0]}</h1><p>${page[1]}</p>${page[2]}</section>${viewer}` : data ? `<section class="hero dark"><article>
 <small>Whole-home remodeling &nbsp; / &nbsp; Veteran-owned</small>
 <h1>Renovate your Austin home from anywhere.</h1>
 <p>Whether it’s your home or one you inherited, see progress every week in photos. You approve changes to cost and timing before the work begins.</p>

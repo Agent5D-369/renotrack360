@@ -17,6 +17,8 @@ const KIND_FILTERS = [
 const TYPE_FILTERS = [
   { label: "Clients", type: "CURRENT_CLIENT" },
   { label: "Vendors and subs", type: "VENDOR_SUBCONTRACTOR" },
+  { label: "Austin roster", type: "AUSTIN" },
+  { label: "Superintendents", type: "FIELD" },
   { label: "Trade applications", type: "APPLICANTS" },
   { label: "Realtors", type: "AGENT" },
   { label: "Investors", type: "INVESTOR" },
@@ -26,14 +28,20 @@ const TYPE_FILTERS = [
 export default async function ContactsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ kind?: string; type?: string }>;
+  searchParams: Promise<{ kind?: string; type?: string; trade?: string }>;
 }) {
   const actor = await requireStaffPage();
-  const { kind, type } = await searchParams;
+  const { kind, type, trade } = await searchParams;
 
   const where: Prisma.ProfileWhereInput = {};
   if (kind) where.profileKind = kind as Prisma.ProfileWhereInput["profileKind"];
-  if (type === "APPLICANTS") {
+  if(type==="AUSTIN"){
+    where.source="ATX archive 2026-12-30";
+    if(trade) where.serviceTags={some:{serviceTag:serviceTagInOrganization(actor.organizationId,{name:trade})}};
+  } else if(type==="FIELD"){
+    where.source="Flipside trade application";
+    where.OR=["Field superintendent","Backup field superintendent","Site supervision"].map(startsWith=>({notes:{startsWith}}));
+  } else if (type === "APPLICANTS") {
     where.profileType="VENDOR_SUBCONTRACTOR";
     where.source="Flipside trade application";
   } else if(type==="SUBCONTRACTOR"||type==="VENDOR") where.profileType="VENDOR_SUBCONTRACTOR";
@@ -49,6 +57,7 @@ export default async function ContactsPage({
     orderBy: { updatedAt: "desc" }
   });
 
+  const tags=type==="AUSTIN"?await prisma.serviceTag.findMany({where:{organizationId:actor.organizationId,profiles:{some:{profile:{organizationId:actor.organizationId,source:"ATX archive 2026-12-30"}}}},orderBy:{name:"asc"}}):[];
   const activeKind = kind ?? "";
   const activeType = type ?? "";
 
@@ -93,8 +102,9 @@ export default async function ContactsPage({
         })}
       </div>
 
+      {type==="AUSTIN"&&<form action="/profiles"><input type="hidden" name="type" value="AUSTIN"/><select aria-label="Trade" className="max-w-full border p-2" name="trade" defaultValue={trade}><option value="">All trades</option>{tags.map(t=><option key={t.id}>{t.name}</option>)}</select> <button className="border p-2">Filter {profiles.length} contacts</button><p>Historical leads only. Verify identity, availability and credentials before assigning work.</p></form>}
       <DataTable
-        title={type==="APPLICANTS"?"Trade applications":type==="VENDOR_SUBCONTRACTOR"?"Vendors and subs":type ? `${type.charAt(0) + type.slice(1).toLowerCase().replace("_", " ")}s` : kind === "PERSON" ? "People" : kind === "ORGANIZATION" ? "Companies and Orgs" : "Contacts"}
+        title={type==="AUSTIN"?"Austin trade research":type==="FIELD"?"Field superintendent applications":type==="APPLICANTS"?"Trade applications":type==="VENDOR_SUBCONTRACTOR"?"Vendors and subs":type ? `${type.charAt(0) + type.slice(1).toLowerCase().replace("_", " ")}s` : kind === "PERSON" ? "People" : kind === "ORGANIZATION" ? "Companies and Orgs" : "Contacts"}
         actionHref="/profiles/new"
         actionLabel="New contact"
         detailBasePath="/profiles"
@@ -108,7 +118,7 @@ export default async function ContactsPage({
           { header: "Name", cell: (row) => <span className="font-semibold">{row.profileName}</span> },
           { header: "Kind", cell: (row) => <StatusPill value={row.profileKind} /> },
           { header: "Type", cell: (row) => <StatusPill value={row.profileType} /> },
-          { header: "Company", cell: (row) => row.companyProfile?.profileName ?? row.companyName ?? "Independent" },
+          { header: type==="AUSTIN"?"Evidence":"Company", cell: (row) => type==="AUSTIN"?row.notes?.split("\n")[0]:row.companyProfile?.profileName ?? row.companyName ?? "Independent" },
           { header: "Services", cell: (row) => row.source==="Flipside trade application" ? row.notes?.split("\n")[0] : row.serviceTags.slice(0, 3).map((tag) => tag.serviceTag.name).join(", ") || "-" },
           { header: type==="APPLICANTS"?"Onboarding":"Score", cell: (row) => type==="APPLICANTS"?<StatusPill value={row.vendorOnboardingStatus}/>:profileScore(row) },
           { header: "Next follow-up", cell: (row) => dateShort(row.nextFollowUp) }
