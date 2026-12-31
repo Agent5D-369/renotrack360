@@ -2,6 +2,7 @@ import { Prisma, type PrismaClient } from "@prisma/client";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { financeActor, FinancialRecordError } from "./finance-lock";
+import { applyAssessment } from "./payment-ledger";
 import { verifyReviewedJob } from "./job-finance";
 import {
   estimateProposalContentDigest,
@@ -160,8 +161,8 @@ export async function createMilestoneInvoiceDraft(db: PrismaClient, actorId: str
       entityId: invoice.id,
       metadata: { milestoneInvoiceDraftId: link.id, estimateSnapshotId: review.snapshot.id, milestoneKey: selected.key, percent: selected.percent, amount: amount.toFixed(2), sourceDigest: review.snapshot.contentDigest, sent: false, paymentCollected: false, triggerAutomaticallyVerified: false },
     } });
-    return invoice;
-  });
+    return applyAssessment(tx,actorId,invoice);
+  },{timeout:15000});
 }
 
 export async function assertInvoiceNotMilestoneLinked(db: BillingDb, invoiceId: string) {

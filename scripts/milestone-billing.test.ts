@@ -136,3 +136,26 @@ test("audit failure rolls invoice and retained link back atomically", async () =
   assert.equal(await db.invoice.count(), before);
   assert.equal(await db.milestoneInvoiceDraft.count({ where: { jobId: job.id } }), 0);
 });
+
+test("assessment reduces a retained milestone once and syncs reviewed job receipts",async t=>{
+  process.env.STRIPE_SECRET_KEY="sk_test_synthetic_offline";
+  const {getStripeClient}=await import("../lib/stripe");
+  const {job,estimate}=await acceptedJob([{...defaultBillingMilestones[0],percent:"100"}],"1000");
+  const lead=await db.lead.create({data:{organizationId:actor.organizationId,leadName:"Milestone assessment test"}});
+  await db.quote.update({where:{id:estimate.quoteId},data:{leadId:lead.id}});
+  const pass=await db.planningPass.create({data:{leadId:lead.id,kind:"Owner",scope:"Test",createdBy:actor.id,fee:75000,checkout:"cs_test_"+randomUUID(),paid:new Date(),expires:new Date(),slots:[]}});
+  const charge={paid:true,currency:"usd",amount:75000,amount_refunded:0,disputed:false};
+  const pi={id:"pi_test_"+randomUUID(),latest_charge:charge,status:"succeeded",amount_received:75000};
+  t.mock.method(Object.getPrototypeOf(getStripeClient()!.checkout.sessions),"retrieve",async()=>({
+    id:pass.checkout,currency:"usd",amount_total:75000,mode:"payment",payment_status:"paid",metadata:{planningPass:pass.id},payment_intent:pi
+  }));
+  const review=await milestoneBillingReviewData(db,actor.id,job.id);
+  const input=draftInput(review);
+  const invoice=await createMilestoneInvoiceDraft(db,actor.id,job.id,input);
+  const retry=await createMilestoneInvoiceDraft(db,actor.id,job.id,input);
+  assert.equal(invoice.id,retry.id);
+  assert.equal(Number(invoice.total),1000);
+  assert.equal(Number(invoice.balanceDue),250);
+  assert.equal(Number((await db.job.findUniqueOrThrow({where:{id:job.id}})).balanceDue),250);
+  assert.equal(await db.payment.count({where:{invoiceId:invoice.id}}),1);
+});

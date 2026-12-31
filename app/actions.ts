@@ -596,6 +596,7 @@ export async function deleteInvoice(invoiceId: string) {
       const invoice = await tx.invoice.findUnique({ where: { id: invoiceId }, include: { job: true, clientProfile: true } });
       if (!invoice || (!invoice.job && !invoice.clientProfile) || (invoice.job && invoice.job.organizationId !== organizationId) || (invoice.clientProfile && invoice.clientProfile.organizationId !== organizationId)) throw new FinancialRecordError("Invoice access denied.");
       await assertInvoiceNotMilestoneLinked(tx, invoiceId);
+      if(await tx.payment.count({where:{invoiceId}})) throw new FinancialRecordError("Invoices with receipts must be retained.");
       await tx.invoice.delete({ where: { id: invoiceId } });
     });
   } catch (error) {

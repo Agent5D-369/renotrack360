@@ -306,8 +306,8 @@ export async function LeadPlanning({ id, org }: { id: string; org: string }) {
               {dollars(p.fee)} assessment ·{" "}
               {p.paid
                 ? p.creditedTo
-                  ? "Credit recorded"
-                  : "Paid, credit available"
+                  ? p.entries.some(e=>e.kind==="credit"&&e.detail.startsWith("Applied $"))?"Credit posted to invoice":"Credit reserved for signed proposal"
+                  : "Paid. Applies to the first new invoice large enough to cover the fee."
                 : "Payment pending"}
             </p>
           )}
@@ -322,7 +322,7 @@ export async function LeadPlanning({ id, org }: { id: string; org: string }) {
                 ))}
               </select>
               <button name="op" value="credit">
-                Record credit on signed proposal
+                Reserve credit for this proposal
               </button>
             </form>
           )}

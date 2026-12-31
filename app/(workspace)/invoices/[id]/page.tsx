@@ -84,7 +84,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
                   {invoice.payments.map((p) => (
                     <tr key={p.id} className="border-t border-border">
                       <td className="px-4 py-2">{dateShort(p.paymentDate)}</td>
-                      <td className="px-4 py-2"><StatusPill value={p.method} /></td>
+                      <td className="px-4 py-2"><StatusPill value={p.method} />{p.id.startsWith("assessment_")&&<span className="ml-2">Assessment credit</span>}</td>
                       <td className="px-4 py-2 font-semibold">{money(p.amount)}</td>
                       <td className="px-4 py-2"><StatusPill value={p.status} /></td>
                     </tr>

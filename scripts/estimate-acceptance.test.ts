@@ -72,3 +72,39 @@ test('decline creates no acceptance; failed audit rolls acceptance and issuance 
  try{await assert.rejects(()=>issueEstimateApproval(db,actor.id,other.estimate.id,other.input,root));}finally{await db.$executeRawUnsafe('ALTER TABLE "AuditEvent" DROP CONSTRAINT proposal_issue_block');}
  assert.equal(await db.estimateSnapshot.count({where:{estimateId:other.estimate.id}}),0);
 });
+
+test("paid site assessment posts once across concurrent invoices and rolls back for a disputed charge",async t=>{
+ const {saveInvoiceWithLedger}=await import("../lib/payment-ledger");
+ const {getStripeClient}=await import("../lib/stripe");
+ const {reconcile}=await import("../lib/planning");
+ const {prisma}=await import("../lib/prisma");
+ const {captureInquiry,roles,projects,budgets,timings}=await import("../lib/inquiry");
+ process.env.STRIPE_SECRET_KEY="sk_test_fake_no_network";
+ const stripe=getStripeClient()!;
+ const leadName="Assessment QA "+randomUUID();
+ assert.ok(await captureInquiry(db,{name:leadName,role:roles[0],project:projects[0],budget:budgets[1],timing:timings[1],zip:"78704",phone:"",email:"owner@example.invalid",details:"Synthetic assessment project",website:""},"QA"));
+ const lead=await db.lead.findFirstOrThrow({where:{leadName}});
+ const f=await fixture();
+ await db.quote.update({where:{id:f.quote.id},data:{leadId:lead.id}});
+ const pass=await db.planningPass.create({data:{kind:"Owner",scope:"QA",leadId:lead.id,fee:75000,checkout:"cs_test_"+randomUUID(),createdBy:actor.id,expires:new Date(Date.now()+86400000),slots:[]}});
+ const charge={paid:true,amount:75000,amount_refunded:0,currency:"usd",disputed:true};
+ const pi={id:"pi_test_"+randomUUID(),latest_charge:charge,status:"succeeded",amount_received:75000};
+ const session={id:pass.checkout,metadata:{planningPass:pass.id},currency:"usd",mode:"payment",amount_total:75000,payment_status:"paid",payment_intent:pi};
+ t.mock.method(Object.getPrototypeOf(stripe.checkout.sessions),"retrieve",async()=>session);
+ await reconcile(session as any);
+ await reconcile(session as any);
+ await prisma.$disconnect();
+ const link=await issueEstimateApproval(db,actor.id,f.estimate.id,{...f.input,reviewedDigest:estimateReviewDigest(await ownedEstimate(db,f.estimate.id))},root);
+ await decideEstimateApproval(db,link.token!,await response(link.token!),root,null);
+ const job=await convertAcceptedEstimate(db,actor.id,f.estimate.id);
+ const make=()=>saveInvoiceWithLedger(db,actor.id,null,"",{jobId:job.id,clientProfileId:clientId,invoiceNumber:randomUUID(),subtotal:"1000",tax:"0",total:"1000",status:"DRAFT",dueDate:""});
+ await assert.rejects(make,/payment needs review/);
+ assert.equal(await db.invoice.count({where:{jobId:job.id}}),0);
+ charge.disputed=false;
+ const invoices=await Promise.all([make(),make()]);
+ assert.deepEqual(invoices.map(i=>Number(i.balanceDue)).sort((a,b)=>a-b),[250,1000]);
+ const receipt=await db.payment.findUniqueOrThrow({where:{id:"assessment_"+pass.id},include:{revisions:true}});
+ assert.equal(receipt.stripePaymentIntentId,pi.id);
+ assert.equal(receipt.revisions.length,1);
+ assert.equal((await db.planningPass.findUniqueOrThrow({where:{id:pass.id}})).creditedTo,f.estimate.id);
+});
