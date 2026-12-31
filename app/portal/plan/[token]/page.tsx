@@ -77,7 +77,7 @@ export default async function Plan({
               </section>
             ) : p.slots.length ? (
               <form method="post" action={action}>
-                <h2>Remote consultation</h2>
+                <h2>Free video consultation</h2>
                 {available.length ? (
                   <>
                     <label>
@@ -179,8 +179,7 @@ export default async function Plan({
                 ) : (
                   <>
                     <p>
-                      One-time assessment fee, credited toward this project if
-                      you proceed. Scheduling is arranged separately.
+                      This visit includes field measurements, a written scope and a preliminary renovation budget. We credit the full fee toward your renovation contract. Scheduling is arranged separately.
                     </p>
                     <button name="action" value="pay">
                       Continue to Stripe · {dollars(p.fee)}

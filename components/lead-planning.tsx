@@ -217,7 +217,7 @@ export async function LeadPlanning({ id, org }: { id: string; org: string }) {
             />
           </label>
           <details>
-            <summary>Homeowner only · consultation and assessment</summary>
+            <summary>Homeowner only · free consultation and $750 assessment by default</summary>
             <p>
               Optional 30-minute start times in Austin, on the hour or half
               hour. Arrange the meeting link after booking.
@@ -234,7 +234,7 @@ export async function LeadPlanning({ id, org }: { id: string; org: string }) {
                 type="number"
                 min="0"
                 max="10000"
-                defaultValue="0"
+                defaultValue="750"
                 name="fee"
               />
             </label>
